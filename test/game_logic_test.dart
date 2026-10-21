@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:co_dtu/core/config/app_config.dart';
 import 'package:co_dtu/core/utils/geo_utils.dart';
 import 'package:co_dtu/data/models/co_type.dart';
@@ -41,6 +42,20 @@ void main() {
       // Spawn far away (~100m)
       const farPoint = LatLng(16.06100, 108.15250);
       expect(GeoUtils.isWithinRadarRange(userPoint, farPoint), isFalse);
+    });
+
+    test('CameraConstraint and LatLngBounds around Hoa Khanh Nam', () {
+      final bounds = AppConfig.hoaKhanhNamBounds;
+      expect(bounds.contains(AppConfig.campusHoangMinhThao), isTrue);
+
+      // Verify bounds contain 250m perimeter points
+      const northPerimeter = LatLng(16.06240, 108.15180);
+      const southPerimeter = LatLng(16.05790, 108.15180);
+      expect(bounds.contains(northPerimeter), isTrue);
+      expect(bounds.contains(southPerimeter), isTrue);
+
+      final constraint = CameraConstraint.containCenter(bounds: bounds);
+      expect(constraint, isNotNull);
     });
   });
 
