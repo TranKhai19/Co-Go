@@ -32,27 +32,47 @@ class CatchResult {
 }
 
 class CatchRepository {
-  /// Submit catch attempt either via Supabase RPC catch_co or local fallback
+  /// Max bonus a throw can add to the catch rate (mirrors the server-side clamp).
+  static const double maxCatchBonus = 0.35;
+
+  /// Submit catch attempt either via Supabase RPC catch_co or local fallback.
+  ///
+  /// [catchBonus] comes from throw quality (Nice/Great/Excellent) and is clamped
+  /// to [0, maxCatchBonus] both here and on the server.
   Future<CatchResult> catchCo({
     required ActiveSpawn spawn,
     required double userLat,
     required double userLng,
+    double catchBonus = 0.0,
   }) async {
     final client = SupabaseService.client;
+    final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
 
     if (client != null) {
+      final baseParams = {
+        'p_spawn_id': spawn.id,
+        'p_user_lat': userLat,
+        'p_user_lng': userLng,
+      };
       try {
         final response = await client.rpc('catch_co', params: {
-          'p_spawn_id': spawn.id,
-          'p_user_lat': userLat,
-          'p_user_lng': userLng,
+          ...baseParams,
+          'p_catch_bonus': bonus,
         });
-
         if (response is Map<String, dynamic>) {
           return CatchResult.fromJson(response);
         }
       } catch (e) {
-        debugPrint('[CatchRepository] Supabase catch_co RPC error: $e. Using local validation.');
+        // The 4-arg signature may not be deployed yet -> retry the legacy RPC.
+        debugPrint('[CatchRepository] catch_co (with bonus) failed: $e. Retrying legacy signature.');
+        try {
+          final response = await client.rpc('catch_co', params: baseParams);
+          if (response is Map<String, dynamic>) {
+            return CatchResult.fromJson(response);
+          }
+        } catch (e2) {
+          debugPrint('[CatchRepository] Supabase catch_co RPC error: $e2. Using local validation.');
+        }
       }
     }
 
@@ -68,7 +88,7 @@ class CatchRepository {
       );
     }
 
-    final catchRate = spawn.coType?.baseCatchRate ?? 0.5;
+    final catchRate = math.min((spawn.coType?.baseCatchRate ?? 0.5) + bonus, 0.98);
     final randomVal = math.Random().nextDouble();
     final coName = spawn.coType?.name ?? 'Cò DTU';
 

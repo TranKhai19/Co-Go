@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/game_colors.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../../data/models/active_spawn.dart';
+import '../../../../data/models/co_type.dart';
 
 class CoMarkerWidget extends StatefulWidget {
   final ActiveSpawn spawn;
@@ -102,10 +103,30 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
                     ),
                   ],
                 ),
-                child: Icon(
-                  _getIconForCo(spawn.coTypeId),
-                  size: 20,
-                  color: isNearby ? rarityColor : Colors.grey.shade400,
+                child: ClipOval(
+                  child: ColorFiltered(
+                    // Grey out Cò that are still out of radar range
+                    colorFilter: isNearby
+                        ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
+                        : const ColorFilter.matrix(<double>[
+                            0.33, 0.33, 0.33, 0, 0, //
+                            0.33, 0.33, 0.33, 0, 0, //
+                            0.33, 0.33, 0.33, 0, 0, //
+                            0, 0, 0, 0.85, 0,
+                          ]),
+                    child: Image.asset(
+                      spawn.coType?.spriteAsset ??
+                          CoType.spriteAssetFor(spawn.coTypeId),
+                      fit: BoxFit.cover,
+                      alignment: const Alignment(0.1, -0.85), // focus on the head
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (_, __, ___) => Icon(
+                        Icons.person_search_rounded,
+                        size: 20,
+                        color: isNearby ? rarityColor : Colors.grey.shade400,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -136,19 +157,5 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
         ],
       ),
     );
-  }
-
-  IconData _getIconForCo(String coTypeId) {
-    switch (coTypeId) {
-      case 'co_chua_hoc_lai':
-        return Icons.local_fire_department_rounded; // Boss
-      case 'co_thi_ho':
-        return Icons.visibility_off_rounded; // Mask / stealth
-      case 'co_chay_diem':
-        return Icons.attach_money_rounded; // Score runner
-      case 'co_tan_sinh_vien':
-      default:
-        return Icons.person_search_rounded; // Recruiter
-    }
   }
 }

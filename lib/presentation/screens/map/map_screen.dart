@@ -250,8 +250,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ...spawnState.spawns.map((spawn) {
                     return Marker(
                       point: spawn.coordinates,
-                      width: 60,
-                      height: 60,
+                      width: 72,
+                      height: 76,
                       child: CoMarkerWidget(
                         spawn: spawn,
                         onTap: () => _onCoMarkerTapped(spawn),
