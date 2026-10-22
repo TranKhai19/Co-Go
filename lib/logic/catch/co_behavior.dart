@@ -21,6 +21,21 @@ class CoBehavior {
   /// Strength of the struggle once netted (meter drain per second).
   final double struggleStrength;
 
+  /// Amount of progress added per player tap during struggle minigame.
+  final double playerTapGain;
+
+  /// Starting progress level (0.0 to 1.0) when net first lands.
+  final double initialStruggleBase;
+
+  /// Time limit in seconds for the minigame before Cò breaks free.
+  final double struggleDuration;
+
+  /// Visual & haptic shake amplitude in pixels.
+  final double shakeIntensity;
+
+  /// Human-readable label for resistance level.
+  final String resistanceLabel;
+
   /// Boss mechanic: exam-paper shield deflects "Nice" throws — needs Great or better.
   final bool requiresGreatShot;
 
@@ -45,6 +60,11 @@ class CoBehavior {
     required this.dashChancePerSec,
     required this.alertRate,
     required this.struggleStrength,
+    required this.playerTapGain,
+    required this.initialStruggleBase,
+    required this.struggleDuration,
+    required this.shakeIntensity,
+    required this.resistanceLabel,
     this.requiresGreatShot = false,
     this.throwsFormulaFog = false,
     this.hugsEdges = false,
@@ -85,8 +105,13 @@ class CoBehavior {
     perchMin: 2.0,
     perchMax: 3.2,
     dashChancePerSec: 0.0,
-    alertRate: 0.10,
-    struggleStrength: 0.22,
+    alertRate: 0.08,
+    struggleStrength: 0.08,
+    playerTapGain: 0.22,
+    initialStruggleBase: 0.65,
+    struggleDuration: 7.0,
+    shakeIntensity: 5.0,
+    resistanceLabel: 'Yếu',
     idleLines: [
       'Bao qua môn 10 điểm nè bạn ơi!',
       'Trường to quá, phòng 701 ở đâu vậy?',
@@ -108,8 +133,13 @@ class CoBehavior {
     perchMin: 1.2,
     perchMax: 2.0,
     dashChancePerSec: 0.08,
-    alertRate: 0.22,
-    struggleStrength: 0.36,
+    alertRate: 0.12,
+    struggleStrength: 0.18,
+    playerTapGain: 0.17,
+    initialStruggleBase: 0.52,
+    struggleDuration: 6.5,
+    shakeIntensity: 8.0,
+    resistanceLabel: 'Trung Bình',
     hugsEdges: true,
     idleLines: [
       'Quẹt thẻ MyDTU 20k/buổi!',
@@ -128,9 +158,14 @@ class CoBehavior {
     perchChancePerSec: 0.16,
     perchMin: 0.8,
     perchMax: 1.4,
-    dashChancePerSec: 0.55,
-    alertRate: 0.30,
-    struggleStrength: 0.50,
+    dashChancePerSec: 0.35,
+    alertRate: 0.18,
+    struggleStrength: 0.28,
+    playerTapGain: 0.13,
+    initialStruggleBase: 0.42,
+    struggleDuration: 6.0,
+    shakeIntensity: 11.0,
+    resistanceLabel: 'Mạnh',
     idleLines: [
       'Uy tín 100%, bảo hành điểm B+!',
       'Chuyển khoản trước, điểm về sau!',
@@ -145,13 +180,18 @@ class CoBehavior {
   );
 
   static const thiHo = CoBehavior(
-    perchChancePerSec: 0.10,
-    perchMin: 0.6,
-    perchMax: 1.1,
-    dashChancePerSec: 0.75,
-    alertRate: 0.38,
-    struggleStrength: 0.66,
-    requiresGreatShot: true,
+    perchChancePerSec: 0.12,
+    perchMin: 0.8,
+    perchMax: 1.5,
+    dashChancePerSec: 0.45,
+    alertRate: 0.22,
+    struggleStrength: 0.38,
+    playerTapGain: 0.10,
+    initialStruggleBase: 0.32,
+    struggleDuration: 5.5,
+    shakeIntensity: 15.0,
+    resistanceLabel: 'Cực Mạnh (Boss)',
+    requiresGreatShot: false,
     throwsFormulaFog: true,
     idleLines: [
       'Casio 580 bấm ra đáp án rồi!',
@@ -159,7 +199,7 @@ class CoBehavior {
       'QUYẾT THI! Thi hộ trọn gói!',
     ],
     perchLines: ['Để anh giải nốt câu 5...', 'y + tot = ... à ra rồi!'],
-    dodgeLines: ['Giấy thi chắn rồi nhé!', 'Ném thế mà đòi bắt anh?'],
+    dodgeLines: ['Lưới bay ghê đấy!', 'Ném thế chưa trúng anh đâu!'],
     alertLines: ['Rải công thức! Hoa mắt chưa?'],
     struggleLines: ['Đề này anh làm 15 phút là xong!', 'Bút chì của anh đâu rồi!!'],
     breakFreeLines: ['Thủ khoa đâu dễ bị bắt!'],

@@ -230,28 +230,25 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       }
     }
 
-    // 2. Net flight physics with gravity arc & expansion
+    // 2. Net flight physics & direct expansion
     if (_isNetFlying && _netPos != null && _netVelocity != null) {
-      // Parabolic gravity slightly pulls downwards
-      final vy = _netVelocity!.dy + 0.22;
-      final newNetPos = Offset(_netPos!.dx + _netVelocity!.dx, _netPos!.dy + vy);
-      _netVelocity = Offset(_netVelocity!.dx, vy);
+      final newNetPos = Offset(_netPos!.dx + _netVelocity!.dx, _netPos!.dy + _netVelocity!.dy);
 
-      // Net widens as it approaches target
-      _netRadius = math.min(_netRadius + 0.35, 52.0);
+      // Net widens smoothly as it approaches target
+      _netRadius = math.min(_netRadius + 0.6, 56.0);
 
-      // Check collision between Net and Cò
+      // Check collision between Net and Cò (with generous magnetic snap)
       final dist = (newNetPos - _coPos).distance;
-      if (dist < (_netRadius + _coRadius) * 0.85) {
+      if (dist < (_netRadius + _coRadius) * 0.95 || dist < 65.0) {
         _onNetHit();
         return;
       }
 
-      // Check out of bounds
-      if (newNetPos.dy < topMargin - 20 ||
-          newNetPos.dx < 0 ||
-          newNetPos.dx > arenaWidth ||
-          newNetPos.dy > arenaHeight + 80) {
+      // Check out of bounds (only reset when the net flies off the entire screen)
+      if (newNetPos.dy < -80 ||
+          newNetPos.dy > media.size.height + 80 ||
+          newNetPos.dx < -80 ||
+          newNetPos.dx > arenaWidth + 80) {
         _resetNet();
       } else {
         _netPos = newNetPos;
@@ -261,7 +258,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     // 3. Struggle Phase (Tug-of-War)
     if (_isStruggling) {
       _struggleTimeRemaining -= dt;
-      // Cò's struggle drags progress down
+      // Cò's struggle drags progress down gently
       _struggleProgress -= _behavior.struggleStrength * dt;
 
       if (_struggleProgress <= 0.0 || _struggleTimeRemaining <= 0.0) {
@@ -280,6 +277,38 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     setState(() {});
   }
 
+  void _fireNetAt(Offset target) {
+    if (_isNetFlying || _isProcessingCatch || _isStruggling || _hasResult) return;
+
+    // Direct vector towards target
+    Offset delta = target - _launcherPos;
+    double dist = delta.distance;
+
+    // If tapped right on the launcher pod or below, shoot directly towards the Cò!
+    if (dist < 30 || delta.dy >= 0) {
+      delta = _coPos - _launcherPos;
+      dist = delta.distance;
+    }
+
+    if (dist < 10) return;
+
+    final unit = delta / dist;
+    // Snappy projectile speed (at least 20px/frame, reaching target in ~16 frames)
+    final speed = math.max(20.0, dist / 16.0);
+    final vx = unit.dx * speed;
+    final vy = unit.dy * speed;
+
+    HapticFeedback.mediumImpact();
+
+    setState(() {
+      _isNetFlying = true;
+      _netPos = _launcherPos;
+      _netVelocity = Offset(vx, vy);
+      _netRadius = 30.0;
+      _dragPos = null;
+    });
+  }
+
   void _onNetHit() {
     HapticFeedback.heavyImpact();
 
@@ -291,7 +320,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     if (ringValue < 0.35) {
       quality = ThrowQuality.perfect;
       bonus = 0.35;
-    } else if (ringValue < 0.65) {
+    } else if (ringValue < 0.70) {
       quality = ThrowQuality.great;
       bonus = 0.20;
     } else {
@@ -302,20 +331,17 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     _lastThrowQuality = quality;
     _lastCatchBonus = bonus;
 
-    // Boss shield check: Cò Thi Hộ deflecting Nice throws
-    if (_behavior.requiresGreatShot && quality == ThrowQuality.nice) {
-      HapticFeedback.vibrate();
-      _showSpeech('Giấy thi chắn rồi nhé! Cần Great Shot trở lên!');
-      _resetNet();
-      return;
-    }
+    final throwBonusProgress = quality == ThrowQuality.perfect
+        ? 0.25
+        : (quality == ThrowQuality.great ? 0.12 : 0.0);
 
-    // Enter Struggle Phase!
+    // Enter Struggle Phase scaled to Cò rarity!
     setState(() {
       _isNetFlying = false;
+      _netPos = _coPos;
       _isStruggling = true;
-      _struggleProgress = 0.50 + (quality == ThrowQuality.perfect ? 0.25 : 0.10);
-      _struggleTimeRemaining = 4.0;
+      _struggleProgress = (_behavior.initialStruggleBase + throwBonusProgress).clamp(0.15, 0.95);
+      _struggleTimeRemaining = _behavior.struggleDuration;
     });
 
     _struggleShakeController.repeat(reverse: true);
@@ -323,11 +349,18 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
   }
 
   void _reelInTap() {
-    if (!_isStruggling || _isProcessingCatch) return;
+    if (!_isStruggling || _isProcessingCatch || _hasResult) return;
 
-    HapticFeedback.lightImpact();
+    if (_behavior.struggleStrength >= 0.3) {
+      HapticFeedback.heavyImpact();
+    } else if (_behavior.struggleStrength >= 0.18) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
+
     setState(() {
-      _struggleProgress = math.min(_struggleProgress + 0.12, 1.0);
+      _struggleProgress = math.min(_struggleProgress + _behavior.playerTapGain, 1.0);
     });
 
     if (_struggleProgress >= 1.0) {
@@ -344,7 +377,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
     HapticFeedback.mediumImpact();
     _showRandomSpeech(_behavior.caughtLines);
-    _triggerCatchRpc(_lastCatchBonus);
+    _triggerCatchRpc(_lastCatchBonus, minigameWon: true);
   }
 
   void _onCoEscaped() {
@@ -372,7 +405,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     });
   }
 
-  Future<void> _triggerCatchRpc(double catchBonus) async {
+  Future<void> _triggerCatchRpc(double catchBonus, {bool minigameWon = true}) async {
     final location = ref.read(locationProvider);
 
     // Anti-cheat verification
@@ -401,6 +434,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       userLat: location.currentPosition.latitude,
       userLng: location.currentPosition.longitude,
       catchBonus: catchBonus,
+      minigameWon: minigameWon,
     );
 
     if (!mounted) return;
@@ -573,12 +607,27 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     }
   }
 
+  Color _getResistanceColor() {
+    switch (widget.spawn.coType?.rarity) {
+      case 'boss':
+        return GameColors.warningRed;
+      case 'very_rare':
+        return Colors.orangeAccent;
+      case 'rare':
+        return GameColors.dtuAccent;
+      default:
+        return GameColors.successGreen;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final coType = widget.spawn.coType;
     final rarityColor = GameColors.getRarityColor(coType?.rarity);
     final size = MediaQuery.of(context).size;
-    _launcherPos = Offset(size.width / 2, size.height * 0.78);
+    final topPadding = MediaQuery.of(context).padding.top;
+    final bodyHeight = size.height - kToolbarHeight - topPadding;
+    _launcherPos = Offset(size.width / 2, bodyHeight - 72.0);
 
     final ringProgress = _ringController.value;
     final ringRadius = _coRadius * (0.8 + ringProgress * 1.4);
@@ -631,7 +680,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
         children: [
           // 1. Cyber Grid Background & Projectile Canvas
           CustomPaint(
-            size: Size(size.width, size.height),
+            size: Size(size.width, bodyHeight),
             painter: _ArenaPainter(
               launcherPos: _launcherPos,
               dragPos: _dragPos,
@@ -641,53 +690,100 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             ),
           ),
 
-          // 2. HUD Info Banner (Top)
+          // 2. Full-Screen Interactive Touch & Aim Layer
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanDown: (details) {
+                if (_isStruggling) {
+                  _reelInTap();
+                  return;
+                }
+                if (_isNetFlying || _isProcessingCatch || _hasResult) return;
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _dragPos = details.localPosition;
+                });
+              },
+              onPanUpdate: (details) {
+                if (_isStruggling) return;
+                if (_isNetFlying || _isProcessingCatch || _hasResult) return;
+                setState(() {
+                  _dragPos = details.localPosition;
+                });
+              },
+              onPanEnd: (details) {
+                if (_isStruggling || _isNetFlying || _isProcessingCatch || _hasResult) return;
+                if (_dragPos != null) {
+                  _fireNetAt(_dragPos!);
+                }
+              },
+              onPanCancel: () {
+                setState(() {
+                  _dragPos = null;
+                });
+              },
+              onTapUp: (details) {
+                if (_isStruggling) {
+                  _reelInTap();
+                } else if (!_isNetFlying && !_isProcessingCatch && !_hasResult) {
+                  _fireNetAt(details.localPosition);
+                }
+              },
+              child: const SizedBox.expand(),
+            ),
+          ),
+
+          // 3. HUD Info Banner (Top)
           Positioned(
             top: 12,
             left: 16,
             right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: GameColors.surface.withOpacity(0.92),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _hudItem(
-                    Icons.speed_rounded,
-                    'Tốc độ',
-                    '${(coType?.moveSpeed ?? 1.0).toStringAsFixed(1)}x',
-                    Colors.orangeAccent,
-                  ),
-                  _hudItem(
-                    Icons.radar_rounded,
-                    'Tỉ lệ cơ bản',
-                    '${(((coType?.baseCatchRate ?? 0.5) * 100).toInt())}%',
-                    GameColors.dtuAccent,
-                  ),
-                  _hudItem(
-                    Icons.shield_outlined,
-                    'Cảnh giác',
-                    _isPerching
-                        ? 'Đang đậu'
-                        : (_alertness > 0.6 ? 'Báo động!' : 'Bình thường'),
-                    _alertness > 0.6 ? GameColors.warningRed : GameColors.dtuSecondary,
-                  ),
-                ],
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: GameColors.surface.withOpacity(0.92),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _hudItem(
+                      Icons.speed_rounded,
+                      'Tốc độ',
+                      '${(coType?.moveSpeed ?? 1.0).toStringAsFixed(1)}x',
+                      Colors.orangeAccent,
+                    ),
+                    _hudItem(
+                      Icons.radar_rounded,
+                      'Tỉ lệ cơ bản',
+                      '${(((coType?.baseCatchRate ?? 0.5) * 100).toInt())}%',
+                      GameColors.dtuAccent,
+                    ),
+                    _hudItem(
+                      Icons.shield_outlined,
+                      'Cảnh giác',
+                      _isPerching
+                          ? 'Đang đậu'
+                          : (_alertness > 0.6 ? 'Báo động!' : 'Bình thường'),
+                      _alertness > 0.6 ? GameColors.warningRed : GameColors.dtuSecondary,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
 
-          // 3. Realistic 3D Cò Target Sprite + Catch Ring + Shadow + Speech
+          // 4. Realistic 3D Cò Target Sprite + Catch Ring + Shadow + Speech
           Positioned(
             left: _coPos.dx - 55,
             top: _coPos.dy - 65,
-            child: SizedBox(
-              width: 110,
-              height: 130,
+            child: IgnorePointer(
+              child: SizedBox(
+                width: 110,
+                height: 130,
               child: Stack(
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
@@ -837,7 +933,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                     AnimatedBuilder(
                       animation: _struggleShakeController,
                       builder: (context, child) {
-                        final shake = (_struggleShakeController.value - 0.5) * 8.0;
+                        final shake = (_struggleShakeController.value - 0.5) * _behavior.shakeIntensity;
                         return Transform.translate(
                           offset: Offset(shake, 0),
                           child: Container(
@@ -866,6 +962,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
               ),
             ),
           ),
+        ),
 
           // 4. Struggle Tug-of-War Overlay at Bottom
           if (_isStruggling)
@@ -878,10 +975,10 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                 decoration: BoxDecoration(
                   color: GameColors.surface.withOpacity(0.95),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: GameColors.dtuSecondary, width: 2),
+                  border: Border.all(color: _getResistanceColor(), width: 2),
                   boxShadow: [
                     BoxShadow(
-                      color: GameColors.dtuSecondary.withOpacity(0.3),
+                      color: _getResistanceColor().withOpacity(0.3),
                       blurRadius: 16,
                     ),
                   ],
@@ -892,13 +989,33 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'CÒ ĐANG GIÃY LƯỚI!',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
+                        Row(
+                          children: [
+                            const Text(
+                              'LỰC KÉO: ',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _getResistanceColor().withOpacity(0.25),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: _getResistanceColor(), width: 1.5),
+                              ),
+                              child: Text(
+                                _behavior.resistanceLabel,
+                                style: TextStyle(
+                                  color: _getResistanceColor(),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         Text(
                           'Còn ${_struggleTimeRemaining.toStringAsFixed(1)}s',
@@ -958,70 +1075,35 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
               ),
             ),
 
-          // 5. Normal Bottom Launcher Control
+          // 5. Normal Bottom Launcher Control Pod (Visual guide)
           if (!_isStruggling && !_isNetFlying && !_isProcessingCatch)
             Positioned(
               bottom: 24,
               left: 0,
               right: 0,
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _dragPos != null
-                          ? 'Căn vòng nhỏ sát tâm: ${_getQualityLabel(_lastThrowQuality ?? ThrowQuality.nice)}'
-                          : 'Kéo lùi để nhắm & Thả tay để BẮN LƯỚI!',
-                      style: const TextStyle(
-                        color: GameColors.dtuSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+              child: IgnorePointer(
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: GameColors.dtuSecondary.withOpacity(0.4)),
+                      ),
+                      child: Text(
+                        _dragPos != null
+                            ? 'Thả tay để PHÓNG LƯỚI!'
+                            : 'Chạm vào Cò hoặc Kéo bất kỳ để BẮN LƯỚI!',
+                        style: const TextStyle(
+                          color: GameColors.dtuSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Touch & Flick Pad
-                  GestureDetector(
-                    onPanStart: (details) {
-                      if (_isNetFlying || _isProcessingCatch) return;
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _dragPos = details.localPosition;
-                      });
-                    },
-                    onPanUpdate: (details) {
-                      if (_isNetFlying || _isProcessingCatch) return;
-                      setState(() {
-                        _dragPos = details.localPosition;
-                      });
-                    },
-                    onPanEnd: (details) {
-                      if (_isNetFlying || _isProcessingCatch || _dragPos == null) {
-                        return;
-                      }
-
-                      // Compute flick direction & velocity
-                      final dragDelta = _dragPos! - const Offset(50, 50);
-                      double flickVx = -dragDelta.dx * 0.22;
-                      double flickVy = -dragDelta.dy * 0.25;
-
-                      if (flickVy > -6.0) flickVy = -12.0;
-
-                      HapticFeedback.mediumImpact();
-
-                      setState(() {
-                        _isNetFlying = true;
-                        _netPos = _launcherPos;
-                        _netVelocity = Offset(flickVx.clamp(-8.0, 8.0), flickVy);
-                        _dragPos = null;
-                      });
-                    },
-                    child: Container(
+                    const SizedBox(height: 12),
+                    Container(
                       width: 95,
                       height: 95,
                       decoration: BoxDecoration(
@@ -1052,8 +1134,8 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
@@ -1157,46 +1239,62 @@ class _ArenaPainter extends CustomPainter {
 
   void _drawAimTrajectory(Canvas canvas) {
     final aimPaint = Paint()
-      ..color = GameColors.dtuSecondary.withOpacity(0.8)
-      ..strokeWidth = 2.0
+      ..color = GameColors.dtuSecondary.withOpacity(0.9)
+      ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
 
-    final dragDelta = dragPos! - const Offset(50, 50);
-    final targetAim = launcherPos - Offset(dragDelta.dx * 3.0, dragDelta.dy * 3.5);
+    // Direct laser guide line from launcher to target
+    canvas.drawLine(launcherPos, dragPos!, aimPaint);
 
-    // Dotted parabolic aim line
-    canvas.drawLine(launcherPos, targetAim, aimPaint);
-    canvas.drawCircle(targetAim, 8, aimPaint..style = PaintingStyle.fill);
+    // Crosshair target circle
+    final targetPaint = Paint()
+      ..color = GameColors.dtuSecondary
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(dragPos!, 7, targetPaint);
+
+    final outerRingPaint = Paint()
+      ..color = Colors.white.withOpacity(0.7)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(dragPos!, 22, outerRingPaint);
   }
 
   void _drawNet(Canvas canvas, Offset pos) {
+    // 1. Outer cyan glow
+    final glowPaint = Paint()
+      ..color = GameColors.dtuSecondary.withOpacity(0.4)
+      ..style = PaintingStyle.fill
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0);
+    canvas.drawCircle(pos, netRadius + 5, glowPaint);
+
+    // 2. Translucent net body fill
+    final fillPaint = Paint()
+      ..color = GameColors.dtuSecondary.withOpacity(0.3)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(pos, netRadius, fillPaint);
+
+    // 3. Crisp outer border ring
     final netPaint = Paint()
       ..color = GameColors.dtuSecondary
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
-
-    final fillPaint = Paint()
-      ..color = GameColors.dtuSecondary.withOpacity(0.25)
-      ..style = PaintingStyle.fill;
-
-    // Outer ring
-    canvas.drawCircle(pos, netRadius, fillPaint);
+      ..strokeWidth = 2.8;
     canvas.drawCircle(pos, netRadius, netPaint);
 
-    // Mesh Grid Pattern
+    // 4. Mesh Grid Pattern (with safe chord clamping)
     final meshPaint = Paint()
-      ..color = Colors.white.withOpacity(0.7)
-      ..strokeWidth = 1.2;
+      ..color = Colors.white.withOpacity(0.85)
+      ..strokeWidth = 1.4;
 
     for (double i = -netRadius + 8; i < netRadius; i += 12) {
+      final chord = math.sqrt(math.max(0.0, netRadius * netRadius - i * i));
       canvas.drawLine(
-        Offset(pos.dx + i, pos.dy - math.sqrt(netRadius * netRadius - i * i)),
-        Offset(pos.dx + i, pos.dy + math.sqrt(netRadius * netRadius - i * i)),
+        Offset(pos.dx + i, pos.dy - chord),
+        Offset(pos.dx + i, pos.dy + chord),
         meshPaint,
       );
       canvas.drawLine(
-        Offset(pos.dx - math.sqrt(netRadius * netRadius - i * i), pos.dy + i),
-        Offset(pos.dx + math.sqrt(netRadius * netRadius - i * i), pos.dy + i),
+        Offset(pos.dx - chord, pos.dy + i),
+        Offset(pos.dx + chord, pos.dy + i),
         meshPaint,
       );
     }

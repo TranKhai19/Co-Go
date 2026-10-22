@@ -3,9 +3,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:co_dtu/core/config/app_config.dart';
 import 'package:co_dtu/core/utils/geo_utils.dart';
+import 'package:co_dtu/data/models/active_spawn.dart';
 import 'package:co_dtu/data/models/co_type.dart';
 import 'package:co_dtu/data/models/reward.dart';
+import 'package:co_dtu/data/repositories/catch_repository.dart';
 import 'package:co_dtu/data/repositories/spawn_repository.dart';
+import 'package:co_dtu/logic/catch/co_behavior.dart';
 
 void main() {
   group('Geofence & Location Validation', () {
@@ -146,6 +149,53 @@ void main() {
       expect(blueCount / spawns.length, closeTo(0.25, 0.001));
       expect(redCount / spawns.length, closeTo(0.15, 0.001));
       expect(purpleCount / spawns.length, closeTo(0.05, 0.001));
+    });
+  });
+
+  group('Catch Mechanics & Minigame Validation', () {
+    test('CatchRepository guarantees success when minigame is won', () async {
+      final repo = CatchRepository();
+      final testSpawn = ActiveSpawn(
+        id: 'test_spawn_1',
+        coTypeId: 'co_tan_sinh_vien',
+        lat: 16.06015,
+        lng: 108.15180,
+        isActive: true,
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+      );
+
+      final result = await repo.catchCo(
+        spawn: testSpawn,
+        userLat: 16.06020,
+        userLng: 108.15185,
+        minigameWon: true,
+      );
+
+      expect(result.success, isTrue);
+      expect(result.fled, isFalse);
+      expect(result.coName, contains('Cò'));
+    });
+
+    test('Struggle pull force strictly increases with rarity', () {
+      final common = CoBehavior.tanSinhVien;
+      final rare = CoBehavior.diemDanhHo;
+      final veryRare = CoBehavior.chayDiem;
+      final boss = CoBehavior.thiHo;
+
+      // Struggle pull force (meter drain per second) must increase strictly: Common < Rare < Very Rare < Boss
+      expect(common.struggleStrength, lessThan(rare.struggleStrength));
+      expect(rare.struggleStrength, lessThan(veryRare.struggleStrength));
+      expect(veryRare.struggleStrength, lessThan(boss.struggleStrength));
+
+      // Player tap gain should require more effort for rarer Cò: Common > Rare > Very Rare > Boss
+      expect(common.playerTapGain, greaterThan(rare.playerTapGain));
+      expect(rare.playerTapGain, greaterThan(veryRare.playerTapGain));
+      expect(veryRare.playerTapGain, greaterThan(boss.playerTapGain));
+
+      // Shake tension intensity increases with rarity: Common < Rare < Very Rare < Boss
+      expect(common.shakeIntensity, lessThan(rare.shakeIntensity));
+      expect(rare.shakeIntensity, lessThan(veryRare.shakeIntensity));
+      expect(veryRare.shakeIntensity, lessThan(boss.shakeIntensity));
     });
   });
 }

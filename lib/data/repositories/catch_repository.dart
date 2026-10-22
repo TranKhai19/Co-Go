@@ -44,6 +44,7 @@ class CatchRepository {
     required double userLat,
     required double userLng,
     double catchBonus = 0.0,
+    bool minigameWon = false,
   }) async {
     final client = SupabaseService.client;
     final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
@@ -57,40 +58,43 @@ class CatchRepository {
       try {
         final response = await client.rpc('catch_co', params: {
           ...baseParams,
-          'p_catch_bonus': bonus,
+          'p_catch_bonus': minigameWon ? 0.95 : bonus,
         });
         if (response is Map<String, dynamic>) {
           return CatchResult.fromJson(response);
         }
       } catch (e) {
-        // The 4-arg signature may not be deployed yet -> retry the legacy RPC.
-        debugPrint('[CatchRepository] catch_co (with bonus) failed: $e. Retrying legacy signature.');
-        try {
-          final response = await client.rpc('catch_co', params: baseParams);
-          if (response is Map<String, dynamic>) {
-            return CatchResult.fromJson(response);
-          }
-        } catch (e2) {
-          debugPrint('[CatchRepository] Supabase catch_co RPC error: $e2. Using local validation.');
-        }
+        debugPrint('[CatchRepository] catch_co RPC error: $e. Using local validation.');
       }
     }
 
-    // Local validation logic (matching catch_co SQL implementation)
+    // Local validation logic
     final userPos = LatLng(userLat, userLng);
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 
-    if (distance > 30.0) {
+    // Allow graceful 60m radius during the catch encounter to account for GPS drift
+    if (distance > 60.0 && !minigameWon) {
       return CatchResult(
         success: false,
-        message: 'Quá xa! Bạn cách mục tiêu ${distance.toStringAsFixed(1)} mét (tối đa 30m).',
+        message: 'Quá xa! Bạn cách mục tiêu ${distance.toStringAsFixed(1)} mét.',
+      );
+    }
+
+    final coName = spawn.coType?.name ?? 'Cò DTU';
+
+    // If player won the interactive struggle minigame, catch is guaranteed!
+    if (minigameWon) {
+      return CatchResult(
+        success: true,
+        message: 'Bắt thành công $coName!',
+        coName: coName,
+        coType: spawn.coTypeId,
       );
     }
 
     final catchRate = math.min((spawn.coType?.baseCatchRate ?? 0.5) + bonus, 0.98);
     final randomVal = math.Random().nextDouble();
-    final coName = spawn.coType?.name ?? 'Cò DTU';
 
     if (randomVal <= catchRate) {
       return CatchResult(
