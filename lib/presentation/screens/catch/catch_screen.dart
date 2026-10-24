@@ -618,6 +618,42 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     }
   }
 
+  void _onRetreatPressed() {
+    if (_isStruggling) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: GameColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'Rút lui khỏi trận?',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          content: const Text(
+            'Bạn đang giằng co với Cò! Nếu rút lui bây giờ, Cò sẽ trốn thoát.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Ở lại bắt', style: TextStyle(color: GameColors.dtuSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).pop();
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: GameColors.warningRed),
+              child: const Text('Rút lui', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final coType = widget.spawn.coType;
@@ -635,6 +671,19 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       appBar: AppBar(
         backgroundColor: GameColors.surface,
         elevation: 0,
+        leadingWidth: 95,
+        leading: TextButton.icon(
+          onPressed: _onRetreatPressed,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 14, color: Colors.white70),
+          label: const Text(
+            'Rút lui',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -674,12 +723,18 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          // 1. 2D Classroom / Lecture Hall Background (Giảng đường DTU)
-          const Positioned.fill(
-            child: ClassroomBackground2D(),
-          ),
+      body: PopScope(
+        canPop: !_isStruggling,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _onRetreatPressed();
+        },
+        child: Stack(
+          children: [
+            // 1. 2D Classroom / Lecture Hall Background (Giảng đường DTU)
+            const Positioned.fill(
+              child: ClassroomBackground2D(),
+            ),
 
           // 2. Projectile Canvas (Laser trajectory & Flying Net)
           CustomPaint(
@@ -1168,7 +1223,8 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             ),
         ],
       ),
-    );
+    ),
+  );
   }
 
   Widget _hudItem(IconData icon, String label, String value, Color color) {
