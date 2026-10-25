@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/config/app_config.dart';
 import '../../core/utils/geo_utils.dart';
+import 'game_controller.dart';
 
 class LocationState {
   final LatLng currentPosition;
@@ -53,7 +54,7 @@ class LocationState {
 
 class LocationNotifier extends StateNotifier<LocationState> {
   StreamSubscription<Position>? _positionSubscription;
-
+  final GameController _gameController = GameController();
   LocationNotifier()
       : super(LocationState(
           currentPosition: AppConfig.campuses.first.center,
@@ -117,6 +118,18 @@ class LocationNotifier extends StateNotifier<LocationState> {
     if (state.isSimulated) return; // Do not overwrite if tester forced a simulation
 
     final latLng = LatLng(pos.latitude, pos.longitude);
+    
+    // === TÍCH HỢP ANTI-CHEAT (US-SEC-05) ===
+    // Giả sử tạm thời dùng 'default_user' hoặc lấy ID thực tế từ Auth Provider của game
+    String userId = 'user_test_01'; 
+    bool isCheating = _gameController.processNewLocation(userId, pos.latitude, pos.longitude);
+
+    if (isCheating) {
+      debugPrint('[AntiCheat] Phát hiện gian lận di chuyển tức thời (Teleportation)!');
+      // Nếu gian lận, bạn có thể cập nhật trạng thái lỗi hoặc thông báo lên UI ngay tại đây
+    }
+    // ======================================
+
     final nearestCampus = GeoUtils.getNearestCampus(latLng);
     final distToCenter = GeoUtils.distanceMeters(latLng, nearestCampus.center);
     final outOfCampus = distToCenter > nearestCampus.radiusMeters;
@@ -129,7 +142,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
       distanceToCampusCenter: distToCenter,
       isLoading: false,
       isSimulated: false,
-      errorMessage: null,
+      // Nếu bị khóa bắt Cò do gian lận, có thể truyền thông báo lỗi để hiển thị ra màn hình
+      errorMessage: isCheating ? 'Phát hiện di chuyển bất thường! Bị khóa tính năng bắt Cò trong 5 phút.' : null,
     );
   }
 

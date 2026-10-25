@@ -53,54 +53,51 @@ class SpawnRepository {
     final now = DateTime.now();
     final expireTime = now.add(const Duration(hours: 12));
 
-    // Difficulty ladder: Tân Sinh Viên -> Điểm Danh Hộ -> Chạy Điểm -> Thi Hộ (boss)
     const coTanSinhVien = CoType(
       id: 'co_tan_sinh_vien',
       name: 'Cò Tân Sinh Viên',
       titleVi: 'Chuyên viên mồi chài khóa mới',
-      description: 'Đeo kính ngố, balo to đùng, cầm tờ rơi "bao qua môn". Hay dừng lại xem bản đồ — dễ bắt.',
+      description: 'Lượn lờ phát tờ rơi, hướng dẫn linh tinh, dễ bắt.',
       rarity: 'common',
       baseCatchRate: 0.85,
       moveSpeed: 1.0,
     );
 
-    const coDiemDanhHo = CoType(
-      id: 'co_diem_danh_ho',
-      name: 'Cò Điểm Danh Hộ',
-      titleVi: 'Sát thủ quẹt thẻ MyDTU',
-      description: 'Trùm hoodie, khẩu trang, cả chùm thẻ sinh viên. Lén lút men theo mép, nhắm lâu là bỏ chạy.',
-      rarity: 'rare',
-      baseCatchRate: 0.60,
-      moveSpeed: 1.8,
-    );
-
     const coChayDiem = CoType(
       id: 'co_chay_diem',
       name: 'Cò Chạy Điểm',
-      titleVi: 'Thánh nâng điểm "uy tín 100%"',
-      description: 'Vest xám, cặp hồ sơ, dép tổ ong. Lướt giật cục, đổi hướng liên tục — phải ném đón đầu.',
-      rarity: 'very_rare',
-      baseCatchRate: 0.35,
-      moveSpeed: 2.8,
+      titleVi: 'Thánh nâng điểm giả mạo',
+      description: 'Hứa hẹn bao qua môn nhưng thực tế biến mất sau khi chuyển khoản.',
+      rarity: 'rare',
+      baseCatchRate: 0.55,
+      moveSpeed: 2.2,
     );
 
     const coThiHo = CoType(
       id: 'co_thi_ho',
       name: 'Cò Thi Hộ',
-      titleVi: 'Trùm cuối "QUYẾT THI"',
-      description: 'Áo cử nhân, Casio 580, bút chì khổng lồ. Giáp giấy thi chặn cú ném thường, rải công thức làm hoa mắt.',
+      titleVi: 'Bậc thầy thi kèm',
+      description: 'Đeo kính đen, mang nhiều thẻ SV giả, né tránh cực nhanh.',
+      rarity: 'very_rare',
+      baseCatchRate: 0.35,
+      moveSpeed: 3.5,
+    );
+
+    const coChuaHocLai = CoType(
+      id: 'co_chua_hoc_lai',
+      name: 'Cò Chúa Nợ Môn',
+      titleVi: 'Trùm cuối giảng đường',
+      description: 'Boss huyền thoại xuất hiện ở sân cờ, đòi hỏi nhiều lần bao vây.',
       rarity: 'boss',
-      baseCatchRate: 0.15,
+      baseCatchRate: 0.20,
       moveSpeed: 4.0,
     );
 
-    // Spawn rate distribution:
-    // Cò xanh lá (55%) | Cò xanh biển (25%) | Cò đỏ (15%) | Cò tím (5%)
     return [
       // ==========================================
-      // CƠ SỞ 03 QUANG TRUNG (Hải Châu, Đà Nẵng) - 10 Spawns
+      // CƠ SỞ 03 QUANG TRUNG (Hải Châu, Đà Nẵng)
       // ==========================================
-      // Cổng chính 03 Quang Trung (Xanh lá - 1)
+      // Cổng chính 03 Quang Trung
       ActiveSpawn(
         id: 'sp-qt-01',
         coTypeId: 'co_tan_sinh_vien',
@@ -110,7 +107,7 @@ class SpawnRepository {
         expiresAt: expireTime,
         coType: coTanSinhVien,
       ),
-      // Sảnh chính & Thang máy Tòa nhà DTU (Xanh lá - 2)
+      // Sảnh chính & Thang máy Tòa nhà DTU
       ActiveSpawn(
         id: 'sp-qt-02',
         coTypeId: 'co_tan_sinh_vien',
@@ -120,91 +117,61 @@ class SpawnRepository {
         expiresAt: expireTime,
         coType: coTanSinhVien,
       ),
-      // Căn-tin & Cà phê sinh viên (Xanh biển - 1)
+      // Căn-tin & Cà phê sinh viên
       ActiveSpawn(
         id: 'sp-qt-03',
-        coTypeId: 'co_diem_danh_ho',
+        coTypeId: 'co_chay_diem',
         lat: 16.074600,
         lng: 108.222800,
         isActive: true,
         expiresAt: expireTime,
-        coType: coDiemDanhHo,
+        coType: coChayDiem,
       ),
-      // Thư viện số & Khu tự học (Xanh lá - 3)
+      // Thư viện số & Khu tự học
       ActiveSpawn(
         id: 'sp-qt-04',
-        coTypeId: 'co_tan_sinh_vien',
+        coTypeId: 'co_chay_diem',
         lat: 16.074900,
         lng: 108.222550,
         isActive: true,
         expiresAt: expireTime,
-        coType: coTanSinhVien,
+        coType: coChayDiem,
       ),
-      // Phòng Lab / Hội trường thực hành (Xanh lá - 4)
+      // Phòng Lab / Hội trường thực hành
       ActiveSpawn(
         id: 'sp-qt-05',
-        coTypeId: 'co_tan_sinh_vien',
+        coTypeId: 'co_thi_ho',
         lat: 16.074650,
         lng: 108.222500,
         isActive: true,
         expiresAt: expireTime,
-        coType: coTanSinhVien,
+        coType: coThiHo,
       ),
-      // Bãi giữ xe sinh viên (Xanh lá - 5)
+      // Bãi giữ xe sinh viên
       ActiveSpawn(
         id: 'sp-qt-06',
-        coTypeId: 'co_tan_sinh_vien',
+        coTypeId: 'co_thi_ho',
         lat: 16.074550,
         lng: 108.222950,
         isActive: true,
         expiresAt: expireTime,
-        coType: coTanSinhVien,
+        coType: coThiHo,
       ),
-      // Sân sảnh trung tâm (Boss Đỏ - 1)
+      // Sân sảnh trung tâm (Boss Spawn 03 Quang Trung)
       ActiveSpawn(
         id: 'sp-qt-07',
-        coTypeId: 'co_thi_ho',
+        coTypeId: 'co_chua_hoc_lai',
         lat: 16.074720,
         lng: 108.222720,
         isActive: true,
         expiresAt: expireTime,
-        coType: coThiHo,
-      ),
-      // Khu tự học lầu 2 (Xanh biển - 2)
-      ActiveSpawn(
-        id: 'sp-qt-08',
-        coTypeId: 'co_diem_danh_ho',
-        lat: 16.074810,
-        lng: 108.222610,
-        isActive: true,
-        expiresAt: expireTime,
-        coType: coDiemDanhHo,
-      ),
-      // Cổng phụ đường Nguyễn Du (Xanh lá - 6)
-      ActiveSpawn(
-        id: 'sp-qt-09',
-        coTypeId: 'co_tan_sinh_vien',
-        lat: 16.074950,
-        lng: 108.222750,
-        isActive: true,
-        expiresAt: expireTime,
-        coType: coTanSinhVien,
-      ),
-      // Góc ghế đá sinh viên (Tím - 1)
-      ActiveSpawn(
-        id: 'sp-qt-10',
-        coTypeId: 'co_chay_diem',
-        lat: 16.074630,
-        lng: 108.222680,
-        isActive: true,
-        expiresAt: expireTime,
-        coType: coChayDiem,
+        coType: coChuaHocLai,
       ),
 
       // ==========================================
-      // CƠ SỞ 120 HOÀNG MINH THẢO (Hòa Khánh Nam) - 10 Spawns
+      // CƠ SỞ 120 HOÀNG MINH THẢO (Hòa Khánh Nam)
       // ==========================================
-      // Sân trước & Cổng chính 120 Hoàng Minh Thảo (Xanh lá - 7)
+      // Sân trước & Cổng chính 120 Hoàng Minh Thảo
       ActiveSpawn(
         id: 'sp-01',
         coTypeId: 'co_tan_sinh_vien',
@@ -214,7 +181,6 @@ class SpawnRepository {
         expiresAt: expireTime,
         coType: coTanSinhVien,
       ),
-      // Lối vào sảnh Tòa F (Xanh lá - 8)
       ActiveSpawn(
         id: 'sp-02',
         coTypeId: 'co_tan_sinh_vien',
@@ -224,57 +190,55 @@ class SpawnRepository {
         expiresAt: expireTime,
         coType: coTanSinhVien,
       ),
-      // Nhà xe & Lối vào Căn-tin (Xanh biển - 3)
+      // Nhà xe & Lối vào Căn-tin
       ActiveSpawn(
         id: 'sp-03',
-        coTypeId: 'co_diem_danh_ho',
+        coTypeId: 'co_tan_sinh_vien',
         lat: 16.059950,
         lng: 108.151520,
         isActive: true,
         expiresAt: expireTime,
-        coType: coDiemDanhHo,
+        coType: coTanSinhVien,
       ),
-      // Khu Căn-tin sinh viên (Xanh lá - 9)
       ActiveSpawn(
         id: 'sp-04',
-        coTypeId: 'co_tan_sinh_vien',
+        coTypeId: 'co_chay_diem',
         lat: 16.059810,
         lng: 108.151350,
         isActive: true,
         expiresAt: expireTime,
-        coType: coTanSinhVien,
+        coType: coChayDiem,
       ),
-      // Khu giảng đường Khối A (Xanh biển - 4)
+      // Khu giảng đường Khối A & Khối B
       ActiveSpawn(
         id: 'sp-05',
-        coTypeId: 'co_diem_danh_ho',
+        coTypeId: 'co_chay_diem',
         lat: 16.060520,
         lng: 108.152050,
         isActive: true,
         expiresAt: expireTime,
-        coType: coDiemDanhHo,
+        coType: coChayDiem,
       ),
-      // Khu giảng đường Khối B (Xanh lá - 10)
       ActiveSpawn(
         id: 'sp-06',
-        coTypeId: 'co_tan_sinh_vien',
+        coTypeId: 'co_thi_ho',
         lat: 16.060750,
         lng: 108.151620,
         isActive: true,
         expiresAt: expireTime,
-        coType: coTanSinhVien,
+        coType: coThiHo,
       ),
-      // Thư viện & Khu tự học (Xanh biển - 5)
+      // Thư viện & Khu tự học
       ActiveSpawn(
         id: 'sp-07',
-        coTypeId: 'co_diem_danh_ho',
+        coTypeId: 'co_thi_ho',
         lat: 16.060180,
         lng: 108.152210,
         isActive: true,
         expiresAt: expireTime,
-        coType: coDiemDanhHo,
+        coType: coThiHo,
       ),
-      // Sân bóng / Khu giáo dục thể chất (Xanh lá - 11)
+      // Sân bóng / Khu giáo dục thể chất
       ActiveSpawn(
         id: 'sp-08',
         coTypeId: 'co_tan_sinh_vien',
@@ -284,25 +248,15 @@ class SpawnRepository {
         expiresAt: expireTime,
         coType: coTanSinhVien,
       ),
-      // Sân trung tâm (Boss Đỏ - 2)
+      // Sân trung tâm (Boss Spawn)
       ActiveSpawn(
         id: 'sp-09',
-        coTypeId: 'co_thi_ho',
+        coTypeId: 'co_chua_hoc_lai',
         lat: 16.060280,
         lng: 108.151820,
         isActive: true,
         expiresAt: expireTime,
-        coType: coThiHo,
-      ),
-      // Vườn tượng / Sân cờ (Boss Đỏ - 3)
-      ActiveSpawn(
-        id: 'sp-10',
-        coTypeId: 'co_thi_ho',
-        lat: 16.060410,
-        lng: 108.151680,
-        isActive: true,
-        expiresAt: expireTime,
-        coType: coThiHo,
+        coType: coChuaHocLai,
       ),
     ];
   }
