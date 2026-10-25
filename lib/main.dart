@@ -4,7 +4,6 @@ import 'core/config/supabase_client.dart';
 import 'core/constants/game_colors.dart';
 import 'presentation/screens/map/map_screen.dart';
 import 'presentation/screens/rewards/reward_screen.dart';
-import 'presentation/screens/auth/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,10 +42,7 @@ class BatCoDTUApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      // Tự động đăng nhập nếu đã lưu phiên (Session) hợp lệ từ Supabase
-      home: SupabaseService.client?.auth.currentSession != null
-          ? const MainNavigationScreen()
-          : const LoginScreen(),
+      home: const MainNavigationScreen(),
     );
   }
 }

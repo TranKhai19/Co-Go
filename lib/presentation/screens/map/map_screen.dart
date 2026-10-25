@@ -26,22 +26,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
   late AnimationController _radarPulseController;
   late Animation<double> _radarRadiusAnimation;
   late Animation<double> _radarOpacityAnimation;
-  bool _isTransitioningCampus = false;
-
-  void _switchCampus(DtuCampus campus) {
-    if (!mounted) return;
-    setState(() {
-      _isTransitioningCampus = true;
-    });
-    ref.read(locationProvider.notifier).simulateLocation(campus.center);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _mapController.move(campus.center, 18.0);
-      setState(() {
-        _isTransitioningCampus = false;
-      });
-    });
-  }
 
   @override
   void initState() {
@@ -162,8 +146,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         minimumSize: Size.zero,
                       ),
                       onPressed: () {
+                        _mapController.move(c.center, 18.0);
+                        ref.read(locationProvider.notifier).simulateLocation(c.center);
                         Navigator.pop(ctx);
-                        _switchCampus(c);
                       },
                       child: const Text('Bay Đến', style: TextStyle(fontSize: 11, color: Colors.white)),
                     ),
@@ -177,39 +162,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  LatLngBounds _getCameraBounds(DtuCampus? campus) {
-    if (campus?.id == '03_quang_trung') {
-      return AppConfig.quangTrungBounds;
-    }
-    return AppConfig.hoaKhanhNamBounds;
-  }
-
   @override
   Widget build(BuildContext context) {
     final locationState = ref.watch(locationProvider);
     final spawnState = ref.watch(spawnProvider);
     final authState = ref.watch(authProvider);
     final userPos = locationState.currentPosition;
-    final cameraBounds = _getCameraBounds(locationState.currentCampus);
-
-    // Listen for location changes (e.g. from DebugLocationSheet) to smoothly move camera
-    ref.listen<LocationState>(locationProvider, (previous, next) {
-      if (previous != null &&
-          previous.currentCampus?.id != next.currentCampus?.id &&
-          next.currentCampus != null) {
-        _switchCampus(next.currentCampus!);
-      } else if (previous != null &&
-          next.isSimulated &&
-          previous.currentPosition != next.currentPosition) {
-        _mapController.move(next.currentPosition, 18.0);
-      }
-    });
 
     return Scaffold(
       backgroundColor: GameColors.background,
       body: Stack(
         children: [
-          // 1. FlutterMap with CartoDB Voyager Raster Tiles & Camera Bounds Lock
+          // 1. FlutterMap with CartoDB Voyager Raster Tiles
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -217,11 +181,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
               initialZoom: 18.0,
               minZoom: 15.0,
               maxZoom: 19.5,
-              cameraConstraint: _isTransitioningCampus
-                  ? const CameraConstraint.unconstrained()
-                  : CameraConstraint.containCenter(
-                      bounds: cameraBounds,
-                    ),
             ),
             children: [
               // Tile Layer (CartoDB Voyager)
@@ -291,8 +250,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ...spawnState.spawns.map((spawn) {
                     return Marker(
                       point: spawn.coordinates,
-                      width: 72,
-                      height: 76,
+                      width: 60,
+                      height: 60,
                       child: CoMarkerWidget(
                         spawn: spawn,
                         onTap: () => _onCoMarkerTapped(spawn),
@@ -323,7 +282,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     onTeleportToCampus: () {
                       final targetCampus =
                           locationState.currentCampus ?? AppConfig.campuses.first;
-                      _switchCampus(targetCampus);
+                      ref
+                          .read(locationProvider.notifier)
+                          .simulateLocation(targetCampus.center);
+                      _mapController.move(targetCampus.center, 18.0);
                     },
                   ),
 
@@ -490,8 +452,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
         ],
       ),
     ),
-  );
-}
+    );
+  }
 
   Widget _buildUserAvatarMarker() {
     return Stack(

@@ -1,4 +1,3 @@
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 class DtuCampus {
@@ -20,43 +19,31 @@ class DtuCampus {
 }
 
 class AppConfig {
-  // DTU Campus 120 Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang
-  static const LatLng campusHoangMinhThao = LatLng(16.06015, 108.15180);
-
   // DTU Campus 03 Quang Trung, Hai Chau, Da Nang
   static const LatLng campusQuangTrung = LatLng(16.07475, 108.22270);
 
-  // Backward compatibility - Default to Hoa Khanh Nam
+  // DTU Campus 120 Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang
+  static const LatLng campusHoangMinhThao = LatLng(16.06015, 108.15180);
+
+  // Backward compatibility
   static const LatLng campusCenter = campusHoangMinhThao;
 
-  // Camera Bounds around Hoa Khanh Nam Campus (~800m boundary around center)
-  static final LatLngBounds hoaKhanhNamBounds = LatLngBounds(
-    const LatLng(16.05200, 108.14300), // South-West
-    const LatLng(16.06800, 108.16050), // North-East
-  );
-
-  // Camera Bounds around 03 Quang Trung Campus (~800m boundary around center)
-  static final LatLngBounds quangTrungBounds = LatLngBounds(
-    const LatLng(16.06650, 108.21400), // South-West
-    const LatLng(16.08250, 108.23100), // North-East
-  );
-
-  // Registered DTU Campuses (Hoa Khanh Nam prioritized as primary)
+  // Registered DTU Campuses
   static const List<DtuCampus> campuses = [
-    DtuCampus(
-      id: '120_hoang_minh_thao',
-      name: 'Cơ sở 120 Hoàng Minh Thảo',
-      shortName: 'Hòa Khánh Nam',
-      address: '120 Hoàng Minh Thảo, P. Hòa Khánh Nam, Q. Liên Chiểu, Đà Nẵng',
-      center: campusHoangMinhThao,
-      radiusMeters: 250.0,
-    ),
     DtuCampus(
       id: '03_quang_trung',
       name: 'Cơ sở 03 Quang Trung',
       shortName: '03 Quang Trung',
       address: '03 Quang Trung, P. Hải Châu 1, Q. Hải Châu, Đà Nẵng',
       center: campusQuangTrung,
+      radiusMeters: 250.0,
+    ),
+    DtuCampus(
+      id: '120_hoang_minh_thao',
+      name: 'Cơ sở 120 Hoàng Minh Thảo',
+      shortName: '120 Hoàng Minh Thảo',
+      address: '120 Hoàng Minh Thảo, P. Hòa Khánh Nam, Q. Liên Chiểu, Đà Nẵng',
+      center: campusHoangMinhThao,
       radiusMeters: 250.0,
     ),
   ];
