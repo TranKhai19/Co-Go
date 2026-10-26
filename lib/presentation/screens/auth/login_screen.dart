@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -34,6 +36,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   bool _isPasswordObscured = true;
   bool _isLoading = false;
+  StreamSubscription<AuthState>? _authSubscription;
 
   // Animation controller cho hiệu ứng Cò DTU nhịp thở & vòng hào quang radar
   late final AnimationController _pulseController;
@@ -61,15 +64,83 @@ class _LoginScreenState extends State<LoginScreen>
     _glowAnimation = Tween<double>(begin: 0.35, end: 0.85).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOutSine),
     );
+
+    // Lắng nghe trạng thái đăng nhập từ Google OAuth Callback
+    _authSubscription = SupabaseService.client?.auth.onAuthStateChange.listen((data) {
+      final session = data.session;
+      if (session != null && mounted) {
+        final email = session.user.email ?? '';
+        if (!_dtuEmailRegex.hasMatch(email)) {
+          SupabaseService.client?.auth.signOut();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: GameColors.warningRed,
+              content: Text('Tài khoản "$email" không thuộc Duy Tân. Vui lòng dùng @dtu.edu.vn!'),
+            ),
+          );
+          return;
+        }
+
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
+            transitionDuration: const Duration(milliseconds: 700),
+            pageBuilder: (_, __, ___) => const MainNavigationScreen(),
+            transitionsBuilder: (_, animation, __, child) =>
+                FadeTransition(opacity: animation, child: child),
+          ),
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _pulseController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _passwordFocusNode.dispose();
     super.dispose();
+  }
+
+  /// Đăng nhập trực tiếp bằng Google Workspace DTU (@dtu.edu.vn)
+  Future<void> _handleGoogleSignIn() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+    HapticFeedback.mediumImpact();
+
+    try {
+      final supabase = SupabaseService.client;
+      if (supabase == null) {
+        throw Exception('Chưa kết nối Supabase server.');
+      }
+
+      await supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : 'cogo://login-callback',
+        authScreenLaunchMode: LaunchMode.externalApplication,
+        queryParams: {
+          'prompt': 'select_account',
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: GameColors.surface,
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: GameColors.warningRed.withOpacity(0.6)),
+          ),
+          content: Text('Lỗi kết nối Google DTU: $e'),
+        ),
+      );
+    }
   }
 
   /// Xử lý logic đăng nhập qua Supabase Auth (kèm Graceful Fallback khi offline/demo)
@@ -592,7 +663,34 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
+
+                // Nút Đăng nhập 1-chạm Google Workspace DTU
+                _buildGoogleSignInButton(),
+
+                const SizedBox(height: 18),
+
+                // Dòng phân cách "HOẶC"
+                Row(
+                  children: [
+                    Expanded(child: Divider(color: Colors.white.withOpacity(0.15))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        'HOẶC DÙNG MẬT KHẨU',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withOpacity(0.4),
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: Colors.white.withOpacity(0.15))),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
 
                 // 1. Trường nhập Email Sinh viên
                 _buildEmailField(),
@@ -918,6 +1016,74 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                       ],
                     ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Nút Đăng nhập 1-chạm bằng Google Workspace DTU (@dtu.edu.vn)
+  Widget _buildGoogleSignInButton() {
+    return Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.3),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _isLoading ? null : _handleGoogleSignIn,
+          splashColor: Colors.grey.withOpacity(0.2),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Biểu tượng chữ G nhiều màu chuẩn phong cách Google
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.grey.shade300, width: 1),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'G',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF4285F4),
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Flexible(
+                  child: Text(
+                    'Đăng nhập với Google DTU',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF1F1F1F),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

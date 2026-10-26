@@ -226,20 +226,23 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
+                  child: Material(
                     color: isCurrent
                         ? GameColors.dtuPrimary.withOpacity(0.2)
                         : GameColors.surfaceLight.withOpacity(0.5),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isCurrent
-                          ? GameColors.dtuPrimary
-                          : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isCurrent
+                            ? GameColors.dtuPrimary
+                            : Colors.transparent,
+                      ),
                     ),
-                  ),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     leading: Icon(
                       item['icon'] as IconData,
                       color:
@@ -271,7 +274,8 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                       Navigator.pop(context);
                     },
                   ),
-                );
+                ),
+              );
               },
             ),
           ),

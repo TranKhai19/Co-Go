@@ -9,6 +9,7 @@ import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/debug_location_sheet.dart';
 import '../catch/catch_screen.dart';
+import '../auth/login_screen.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
 import 'widgets/mock_location_banner.dart';
@@ -229,6 +230,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 urlTemplate: AppConfig.mapTileUrlTemplate,
                 subdomains: AppConfig.mapSubdomains,
                 userAgentPackageName: 'com.dtu.co_dtu',
+                retinaMode: RetinaMode.isHighDensity(context),
               ),
 
               // 2. Geofence Circles: 250m Allowed Radius at all Campus Centers
@@ -487,11 +489,88 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          // Nút Đăng Xuất trên Map
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _confirmSignOut(context),
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.logout_rounded,
+                color: Colors.white70,
+                size: 16,
+              ),
+            ),
+          ),
         ],
       ),
     ),
   );
 }
+
+  void _confirmSignOut(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: GameColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: const [
+            Icon(Icons.logout_rounded, color: GameColors.warningRed),
+            SizedBox(width: 8),
+            Text(
+              'Đăng xuất',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Bạn có chắc chắn muốn đăng xuất tài khoản sinh viên DTU khỏi ứng dụng?',
+          style: TextStyle(color: Colors.white70, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: GameColors.warningRed,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(authProvider.notifier).signOut();
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
+                );
+              }
+            },
+            child: const Text(
+              'Đăng Xuất',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildUserAvatarMarker() {
     return Stack(

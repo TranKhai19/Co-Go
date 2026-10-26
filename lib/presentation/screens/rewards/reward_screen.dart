@@ -4,6 +4,7 @@ import '../../../core/constants/game_colors.dart';
 import '../../../data/models/reward.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/reward_provider.dart';
+import '../auth/login_screen.dart';
 import 'widgets/qr_claim_dialog.dart';
 
 class RewardScreen extends ConsumerWidget {
@@ -24,6 +25,13 @@ class RewardScreen extends ConsumerWidget {
           'Kho Quà & Thành Tích DTU',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+            tooltip: 'Đăng xuất tài khoản DTU',
+            onPressed: () => _confirmSignOut(context, ref),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.read(rewardProvider.notifier).loadRewards(),
@@ -34,7 +42,7 @@ class RewardScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. Profile Achievement Header Card
-              _buildProfileCard(authState.profile.fullName,
+              _buildProfileCard(context, ref, authState.profile.fullName,
                   authState.profile.studentId, userCatches),
 
               const SizedBox(height: 24),
@@ -90,7 +98,8 @@ class RewardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildProfileCard(String name, String studentId, int catches) {
+  Widget _buildProfileCard(
+      BuildContext context, WidgetRef ref, String name, String studentId, int catches) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -161,6 +170,11 @@ class RewardScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+                tooltip: 'Đăng xuất',
+                onPressed: () => _confirmSignOut(context, ref),
               ),
             ],
           ),
@@ -381,6 +395,65 @@ class RewardScreen extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmSignOut(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: GameColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: const [
+            Icon(Icons.logout_rounded, color: GameColors.warningRed),
+            SizedBox(width: 8),
+            Text(
+              'Đăng xuất',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Bạn có chắc chắn muốn đăng xuất tài khoản sinh viên DTU khỏi ứng dụng?',
+          style: TextStyle(color: Colors.white70, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: GameColors.warningRed,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(authProvider.notifier).signOut();
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
+                );
+              }
+            },
+            child: const Text(
+              'Đăng Xuất',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
