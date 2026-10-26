@@ -47,6 +47,14 @@ class BatCoDTUApp extends StatelessWidget {
       home: SupabaseService.client?.auth.currentSession != null
           ? const MainNavigationScreen()
           : const LoginScreen(),
+      onGenerateRoute: (settings) {
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => SupabaseService.client?.auth.currentSession != null
+              ? const MainNavigationScreen()
+              : const LoginScreen(),
+        );
+      },
     );
   }
 }
