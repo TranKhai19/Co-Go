@@ -10,6 +10,7 @@ import '../../../logic/catch/co_behavior.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
+import 'widgets/classroom_background.dart';
 
 enum ThrowQuality { nice, great, perfect }
 
@@ -52,7 +53,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
   // Net Launcher Physics
   Offset _launcherPos = const Offset(0, 0);
   Offset? _dragPos;
-  double _dragDuration = 0.0;
   Offset? _netPos;
   Offset? _netVelocity;
   double _netRadius = 36.0;
@@ -174,7 +174,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
         // Alertness build-up while aiming
         if (_dragPos != null) {
-          _dragDuration += dt;
           _alertness = (_alertness + _behavior.alertRate * dt).clamp(0.0, 1.0);
           if (_alertness >= 0.8 && _speechBubble == null) {
             _showRandomSpeech(_behavior.alertLines);
@@ -188,7 +187,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             _alertness = 0.3; // reset partially
           }
         } else {
-          _dragDuration = 0.0;
           _alertness = (_alertness - dt * 0.3).clamp(0.0, 1.0);
         }
 
@@ -620,6 +618,42 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     }
   }
 
+  void _onRetreatPressed() {
+    if (_isStruggling) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: GameColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'Rút lui khỏi trận?',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          content: const Text(
+            'Bạn đang giằng co với Cò! Nếu rút lui bây giờ, Cò sẽ trốn thoát.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Ở lại bắt', style: TextStyle(color: GameColors.dtuSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).pop();
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: GameColors.warningRed),
+              child: const Text('Rút lui', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final coType = widget.spawn.coType;
@@ -637,6 +671,19 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       appBar: AppBar(
         backgroundColor: GameColors.surface,
         elevation: 0,
+        leadingWidth: 95,
+        leading: TextButton.icon(
+          onPressed: _onRetreatPressed,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 14, color: Colors.white70),
+          label: const Text(
+            'Rút lui',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -676,9 +723,20 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          // 1. Cyber Grid Background & Projectile Canvas
+      body: PopScope(
+        canPop: !_isStruggling,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _onRetreatPressed();
+        },
+        child: Stack(
+          children: [
+            // 1. 2D Classroom / Lecture Hall Background (Giảng đường DTU)
+            const Positioned.fill(
+              child: ClassroomBackground2D(),
+            ),
+
+          // 2. Projectile Canvas (Laser trajectory & Flying Net)
           CustomPaint(
             size: Size(size.width, bodyHeight),
             painter: _ArenaPainter(
@@ -1165,7 +1223,8 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             ),
         ],
       ),
-    );
+    ),
+  );
   }
 
   Widget _hudItem(IconData icon, String label, String value, Color color) {
@@ -1213,25 +1272,12 @@ class _ArenaPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = Colors.white.withOpacity(0.04)
-      ..strokeWidth = 1.0;
-
-    // 1. Cyber Grid Background
-    const gridSize = 40.0;
-    for (double x = 0; x < size.width; x += gridSize) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-    for (double y = 0; y < size.height; y += gridSize) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    // 2. Render Aim Trajectory if dragging
+    // 1. Render Aim Trajectory if dragging
     if (dragPos != null) {
       _drawAimTrajectory(canvas);
     }
 
-    // 3. Render Flying Net
+    // 2. Render Flying Net
     if (netPos != null) {
       _drawNet(canvas, netPos!);
     }
