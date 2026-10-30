@@ -4,13 +4,11 @@ import '../../../../core/constants/game_colors.dart';
 class GeofenceWarningBanner extends StatelessWidget {
   final double distanceMeters;
   final String campusName;
-  final VoidCallback? onTeleportToCampus;
 
   const GeofenceWarningBanner({
     super.key,
     required this.distanceMeters,
     this.campusName = 'cơ sở Hòa Khánh Nam',
-    this.onTeleportToCampus,
   });
 
   @override
@@ -61,25 +59,6 @@ class GeofenceWarningBanner extends StatelessWidget {
               ],
             ),
           ),
-          if (onTeleportToCampus != null) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: onTeleportToCampus,
-              style: TextButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: GameColors.warningRed,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text(
-                'Vào Trường',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
         ],
       ),
     );

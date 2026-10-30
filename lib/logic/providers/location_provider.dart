@@ -14,7 +14,6 @@ class LocationState {
   final double distanceToCampusCenter;
   final bool isLoading;
   final String? errorMessage;
-  final bool isSimulated;
 
   const LocationState({
     required this.currentPosition,
@@ -24,7 +23,6 @@ class LocationState {
     this.distanceToCampusCenter = 0.0,
     this.isLoading = false,
     this.errorMessage,
-    this.isSimulated = false,
   });
 
   /// Alias for currentCampus
@@ -38,7 +36,6 @@ class LocationState {
     double? distanceToCampusCenter,
     bool? isLoading,
     String? errorMessage,
-    bool? isSimulated,
   }) {
     return LocationState(
       currentPosition: currentPosition ?? this.currentPosition,
@@ -49,7 +46,6 @@ class LocationState {
           distanceToCampusCenter ?? this.distanceToCampusCenter,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
-      isSimulated: isSimulated ?? this.isSimulated,
     );
   }
 }
@@ -96,7 +92,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
         final lastKnown = await Geolocator.getLastKnownPosition();
         if (lastKnown != null) {
           debugPrint('[LocationNotifier] Last known position: ${lastKnown.latitude}, ${lastKnown.longitude}');
-          _updatePosition(lastKnown, isFromRealGps: true);
+          _updatePosition(lastKnown);
         }
       } catch (e) {
         debugPrint('[LocationNotifier] Last known position not available: $e');
@@ -124,7 +120,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
       ).listen(
         (pos) {
           debugPrint('[LocationNotifier] GPS stream updated: ${pos.latitude}, ${pos.longitude}');
-          _updatePosition(pos, isFromRealGps: true);
+          _updatePosition(pos);
         },
         onError: (err) {
           debugPrint('[LocationNotifier] Stream error: $err');
@@ -137,7 +133,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
           locationSettings: locationSettings,
         ).timeout(const Duration(seconds: 4));
         debugPrint('[LocationNotifier] Fresh GPS fix: ${currentPos.latitude}, ${currentPos.longitude}');
-        _updatePosition(currentPos, isFromRealGps: true);
+        _updatePosition(currentPos);
       } catch (e) {
         debugPrint('[LocationNotifier] High-accuracy timeout: $e. Trying fast fix...');
         try {
@@ -147,7 +143,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
             ),
           ).timeout(const Duration(seconds: 3));
           debugPrint('[LocationNotifier] Fast GPS fix: ${fastPos.latitude}, ${fastPos.longitude}');
-          _updatePosition(fastPos, isFromRealGps: true);
+          _updatePosition(fastPos);
         } catch (e2) {
           debugPrint('[LocationNotifier] Fast GPS failed: $e2');
           if (state.isLoading) {
@@ -161,10 +157,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
     }
   }
 
-  void _updatePosition(Position pos, {bool isFromRealGps = false}) {
-    // If developer manually simulated location, ignore stream unless resumeRealGps was called
-    if (state.isSimulated && !isFromRealGps) return;
-
+  void _updatePosition(Position pos) {
     final latLng = LatLng(pos.latitude, pos.longitude);
     final nearestCampus = GeoUtils.getNearestCampus(latLng);
     final distToCenter = GeoUtils.distanceMeters(latLng, nearestCampus.center);
@@ -174,7 +167,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
         '[LocationNotifier] Pos updated: $latLng -> Campus: ${nearestCampus.name} (${distToCenter.toStringAsFixed(1)}m)');
 
     // In debug mode / simulator, CoreLocation automatically marks coordinates as mocked.
-    // Only enforce pos.isMocked in Release Mode or when explicitly triggered in dev menu.
+    // Only enforce pos.isMocked in Release Mode.
     final bool isMock = kReleaseMode ? pos.isMocked : false;
 
     state = state.copyWith(
@@ -184,7 +177,6 @@ class LocationNotifier extends StateNotifier<LocationState> {
       isOutOfCampus: outOfCampus,
       distanceToCampusCenter: distToCenter,
       isLoading: false,
-      isSimulated: false, // Got real position, unlock simulation
       errorMessage: null,
     );
   }
@@ -199,37 +191,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
       isOutOfCampus: false,
       distanceToCampusCenter: 0.0,
       isLoading: false,
-      // Do NOT set isSimulated: true here so real GPS stream can overwrite when received!
-      isSimulated: false,
       errorMessage: '$reason (${fallbackCampus.name})',
     );
-  }
-
-  /// Developer / Tester simulation helper to jump to DTU locations
-  void simulateLocation(LatLng target, {bool forceMock = false}) {
-    final nearestCampus = GeoUtils.getNearestCampus(target);
-    final distToCenter = GeoUtils.distanceMeters(target, nearestCampus.center);
-    final outOfCampus = distToCenter > nearestCampus.radiusMeters;
-
-    state = state.copyWith(
-      currentPosition: target,
-      currentCampus: nearestCampus,
-      isMockLocation: forceMock,
-      isOutOfCampus: outOfCampus,
-      distanceToCampusCenter: distToCenter,
-      isSimulated: true,
-      errorMessage: null,
-    );
-  }
-
-  /// Resume real GPS tracking
-  void resumeRealGps() {
-    state = state.copyWith(
-      isSimulated: false,
-      isMockLocation: false,
-      isLoading: true,
-    );
-    _initLocation();
   }
 
   @override

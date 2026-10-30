@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
 
 class MockLocationBanner extends StatelessWidget {
-  final VoidCallback? onDisableSimulation;
-
-  const MockLocationBanner({
-    super.key,
-    this.onDisableSimulation,
-  });
+  const MockLocationBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -57,25 +52,6 @@ class MockLocationBanner extends StatelessWidget {
               ],
             ),
           ),
-          if (onDisableSimulation != null) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: onDisableSimulation,
-              style: TextButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.red.shade900,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                minimumSize: Size.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text(
-                'Tắt Giả Lập',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
         ],
       ),
     );

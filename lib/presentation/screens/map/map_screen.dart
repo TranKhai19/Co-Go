@@ -8,7 +8,6 @@ import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
-import '../../widgets/debug_location_sheet.dart';
 import '../../widgets/ui_kit.dart';
 import '../catch/catch_launcher.dart';
 import 'widgets/co_marker_widget.dart';
@@ -28,21 +27,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
   late AnimationController _radarPulseController;
   late Animation<double> _radarRadiusAnimation;
   late Animation<double> _radarOpacityAnimation;
-  bool _isTransitioningCampus = false;
 
-  void _switchCampus(DtuCampus campus) {
+  void _viewCampus(DtuCampus campus) {
     if (!mounted) return;
-    setState(() {
-      _isTransitioningCampus = true;
-    });
-    ref.read(locationProvider.notifier).simulateLocation(campus.center);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _mapController.move(campus.center, 18.0);
-      setState(() {
-        _isTransitioningCampus = false;
-      });
-    });
+    _mapController.move(campus.center, 18.0);
   }
 
   @override
@@ -152,9 +140,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                         onPressed: () {
                           Navigator.pop(ctx);
-                          _switchCampus(c);
+                          _viewCampus(c);
                         },
-                        child: const Text('Bay đến',
+                        child: const Text('Xem cơ sở',
                             style: TextStyle(fontSize: 12)),
                       ),
                     ),
@@ -273,26 +261,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      await ref.read(spawnProvider.notifier).resetCampusSpawns(activeCampus.id);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('✨ Đã làm mới đợt Cò tại ${activeCampus.shortName}!'),
-                            backgroundColor: GameColors.success,
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text('Làm mới đợt Cò ${activeCampus.shortName}'),
-                  ),
-                ),
               ],
             ),
           ),
@@ -376,11 +344,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
               initialZoom: 18.0,
               minZoom: 14.0,
               maxZoom: 19.5,
-              cameraConstraint: _isTransitioningCampus
-                  ? const CameraConstraint.unconstrained()
-                  : CameraConstraint.containCenter(
-                      bounds: AppConfig.daNangBounds,
-                    ),
+              cameraConstraint: CameraConstraint.containCenter(
+                bounds: AppConfig.daNangBounds,
+              ),
             ),
             children: [
               // Tile Layer (Google Maps with Esri fallback - ZERO API KEY REQUIRED)
@@ -492,20 +458,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   GeofenceWarningBanner(
                     distanceMeters: locationState.distanceToCampusCenter,
                     campusName: locationState.currentCampus?.name ?? 'cơ sở DTU',
-                    onTeleportToCampus: () {
-                      final targetCampus =
-                          locationState.currentCampus ?? AppConfig.campuses.first;
-                      _switchCampus(targetCampus);
-                    },
                   ),
 
                 // Mock Location Anti-cheat Banner
                 if (locationState.isMockLocation)
-                  MockLocationBanner(
-                    onDisableSimulation: () {
-                      ref.read(locationProvider.notifier).resumeRealGps();
-                    },
-                  ),
+                  const MockLocationBanner(),
               ],
             ),
           ),
@@ -520,46 +477,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 16, bottom: 12),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircleIconButton(
-                        icon: Icons.refresh_rounded,
-                        tooltip: 'Reset & Hồi sinh toàn bộ Cò',
-                        onTap: () async {
-                          await ref.read(spawnProvider.notifier).resetAllSpawns();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('✨ Đã hồi sinh và reset lại toàn bộ các con Cò!'),
-                                backgroundColor: GameColors.success,
-                                duration: Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      CircleIconButton(
-                        icon: Icons.tune_rounded,
-                        tooltip: 'Giả lập vị trí khuôn viên DTU',
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            backgroundColor: Colors.transparent,
-                            isScrollControlled: true,
-                            builder: (ctx) => const DebugLocationSheet(),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      CircleIconButton(
-                        icon: Icons.my_location_rounded,
-                        color: GameColors.primary,
-                        tooltip: 'Định vị của bạn',
-                        onTap: () => _mapController.move(userPos, 18.0),
-                      ),
-                    ],
+                  child: CircleIconButton(
+                    icon: Icons.my_location_rounded,
+                    color: GameColors.primary,
+                    tooltip: 'Định vị của bạn',
+                    onTap: () => _mapController.move(userPos, 18.0),
                   ),
                 ),
                 _buildNearbyPanel(nearby),

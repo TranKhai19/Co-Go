@@ -249,7 +249,7 @@ class _CoDetailScreenState extends ConsumerState<CoDetailScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Action Button: Teleport/Go to Map
+                  // Action Button: Go to Map
                   PrimaryButton(
                     label: 'Tìm bắt trên bản đồ',
                     icon: Icons.map_rounded,
