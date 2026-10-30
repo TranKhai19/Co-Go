@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/supabase_client.dart';
 import 'core/constants/game_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'logic/providers/location_provider.dart';
 import 'logic/providers/nav_provider.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/map/map_screen.dart';
@@ -56,9 +57,15 @@ class BatCoDTUApp extends StatelessWidget {
   }
 }
 
-class MainNavigationScreen extends ConsumerWidget {
+class MainNavigationScreen extends ConsumerStatefulWidget {
   const MainNavigationScreen({super.key});
 
+  @override
+  ConsumerState<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen>
+    with WidgetsBindingObserver {
   static const List<Widget> _screens = [
     HomeScreen(),
     MapScreen(),
@@ -76,7 +83,45 @@ class MainNavigationScreen extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      // Ứng dụng xuống background: tạm dừng GPS để tiết kiệm pin
+      ref.read(locationProvider.notifier).pauseLocation();
+    } else if (state == AppLifecycleState.resumed) {
+      // Ứng dụng quay lại foreground: nếu ở tab Bản đồ hoặc Minigame thì kích hoạt lại GPS
+      final currentIndex = ref.read(navIndexProvider);
+      if (currentIndex == 1 || currentIndex == 2) {
+        ref.read(locationProvider.notifier).resumeLocation();
+      }
+    }
+  }
+
+  void _onTabTapped(int index) {
+    HapticFeedback.selectionClick();
+    ref.read(navIndexProvider.notifier).state = index;
+
+    // Tab Bản đồ (1) & Minigame (2) cần GPS liên tục; các tab khác tạm dừng GPS để bảo vệ pin máy
+    if (index == 1 || index == 2) {
+      ref.read(locationProvider.notifier).resumeLocation();
+    } else {
+      ref.read(locationProvider.notifier).pauseLocation();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final currentIndex = ref.watch(navIndexProvider);
 
     return Scaffold(
@@ -103,10 +148,7 @@ class MainNavigationScreen extends ConsumerWidget {
                     icon: selected ? item.$2 : item.$1,
                     label: item.$3,
                     selected: selected,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      ref.read(navIndexProvider.notifier).state = i;
-                    },
+                    onTap: () => _onTabTapped(i),
                   ),
                 );
               }),

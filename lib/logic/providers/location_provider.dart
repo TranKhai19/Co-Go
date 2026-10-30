@@ -195,6 +195,26 @@ class LocationNotifier extends StateNotifier<LocationState> {
     );
   }
 
+  bool _isPaused = false;
+  bool get isTrackingPaused => _isPaused;
+
+  /// Tạm dừng stream GPS để tiết kiệm pin khi người dùng rời màn hình bản đồ hoặc app xuống background
+  void pauseLocation() {
+    if (_isPaused) return;
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
+    _isPaused = true;
+    debugPrint('[LocationNotifier] GPS stream paused to conserve battery.');
+  }
+
+  /// Tiếp tục cập nhật vị trí khi quay lại màn hình bản đồ hoặc foreground
+  void resumeLocation() {
+    if (!_isPaused) return;
+    _isPaused = false;
+    debugPrint('[LocationNotifier] GPS stream resumed.');
+    _initLocation();
+  }
+
   @override
   void dispose() {
     _positionSubscription?.cancel();

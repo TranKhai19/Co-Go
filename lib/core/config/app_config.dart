@@ -70,8 +70,12 @@ class AppConfig {
   // Geofence & Gameplay rules (in meters)
   static const double allowedCampusRadiusMeters = 250.0;
   static const double spawnVisibilityRadiusMeters = 5.0; // Cò chỉ xuất hiện trong bán kính 5m xung quanh người dùng
-  static const double maxCatchDistanceMeters = 1.0; // Chỉ cho phép bắt khi khoảng cách dưới 1m (< 1.0m)
+  static const double maxCatchDistanceMeters = 2.5; // Bán kính bắt nới lên 2.5m để bù trừ sai số GPS thực tế ngoài trời
   static const double pulseRadarRadiusMeters = 5.0; // Bán kính radar quét xuất hiện 5m xung quanh người dùng
+
+  // Giới hạn bắt & EXP hàng ngày (Theo Balancing Sheet)
+  static const int dailyCatchCap = 50; // Tối đa 50 Cò / ngày
+  static const int dailyExpCap = 600;  // Tối đa 600 EXP / ngày
 
   // Supabase Configuration
   // Project Ref: tqbpxbccaelqavkogmzx

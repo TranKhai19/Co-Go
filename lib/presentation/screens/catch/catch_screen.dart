@@ -8,6 +8,7 @@ import '../../../data/models/active_spawn.dart';
 import '../../../data/repositories/catch_repository.dart';
 import '../../../logic/catch/co_behavior.dart';
 import '../../../logic/providers/auth_provider.dart';
+import '../../../logic/providers/collection_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
@@ -444,7 +445,9 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     });
 
     if (result.success) {
-      ref.read(authProvider.notifier).incrementCatchCount();
+      final expEarned = widget.spawn.coType?.exp ?? 10;
+      ref.read(authProvider.notifier).recordCatchSuccess(expEarned);
+      ref.read(collectionProvider.notifier).unlockCo(widget.spawn.coTypeId);
       ref.read(spawnProvider.notifier).removeCaughtSpawn(widget.spawn.id);
 
       _showFeedbackDialog(
@@ -538,13 +541,13 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                           color: const Color(0xFFFFF4DC),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(Icons.bolt_rounded, color: GameColors.accent, size: 16),
-                            SizedBox(width: 4),
+                            const Icon(Icons.bolt_rounded, color: GameColors.accent, size: 16),
+                            const SizedBox(width: 4),
                             Text(
-                              '+100 EXP',
-                              style: TextStyle(
+                              '+${coType?.exp ?? 10} EXP',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12.5,
                                 color: Color(0xFFB45309),
@@ -560,13 +563,13 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                           color: const Color(0xFFFFECEE),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(Icons.flutter_dash, color: GameColors.primary, size: 16),
-                            SizedBox(width: 4),
+                            const Icon(Icons.flutter_dash, color: GameColors.primary, size: 16),
+                            const SizedBox(width: 4),
                             Text(
-                              '+50 Cò',
-                              style: TextStyle(
+                              '+${coType?.cp ?? 180} CP',
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12.5,
                                 color: GameColors.primary,

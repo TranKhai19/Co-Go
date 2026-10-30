@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/game_colors.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
+import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import 'catch_screen.dart';
 
@@ -10,6 +11,7 @@ import 'catch_screen.dart';
 /// Shared by the Map tab and the Mini game hub.
 void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
   final location = ref.read(locationProvider);
+  final auth = ref.read(authProvider);
   final messenger = ScaffoldMessenger.of(context);
 
   // 1. Anti-Cheat Check: Mock Location
@@ -35,7 +37,18 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
     return;
   }
 
-  // 3. Proximity Check: dưới 1.0m catch range
+  // 3. Daily Catch Cap Check (Tối đa 50 Cò/ngày)
+  if (auth.isDailyCatchCapped) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Hôm nay bạn đã đạt giới hạn 50 Cò/ngày! Hãy quay lại vào ngày mai nhé.'),
+        backgroundColor: GameColors.warningRed,
+      ),
+    );
+    return;
+  }
+
+  // 4. Proximity Check: bán kính bắt 2.5m (bù trừ sai số GPS)
   if (!spawn.isCatchable) {
     final dist = spawn.distanceToUser != null
         ? GeoUtils.formatDistance(spawn.distanceToUser!)
@@ -43,7 +56,7 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Mục tiêu ở cách $dist. Cò đã xuất hiện trong tầm 5m, nhưng bạn chỉ được bắt khi tiến lại gần dưới 1m!',
+          'Mục tiêu ở cách $dist. Cò đã xuất hiện trong tầm 5m, bạn hãy tiến lại gần trong bán kính 2.5m để bắt!',
         ),
         backgroundColor: GameColors.warningRed,
       ),
@@ -51,7 +64,7 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
     return;
   }
 
-  // 4. Open 2D Catch Screen Mini-game
+  // 5. Open 2D Catch Screen Mini-game
   Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => CatchScreen(spawn: spawn)),
   );

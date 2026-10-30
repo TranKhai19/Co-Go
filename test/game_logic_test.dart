@@ -36,7 +36,7 @@ void main() {
       expect(GeoUtils.isWithinDTUCampus(hanBridge), isFalse);
     });
 
-    test('Stealth mechanics: Visibility within 5m, Catch only under 1m', () {
+    test('Stealth mechanics: Visibility within 5m, Catch within 2.5m (GPS tolerance)', () {
       const userPoint = LatLng(16.06015, 108.15180);
 
       // 1. Point at ~0.44m (Under 1m): Visible & Catchable
@@ -45,19 +45,25 @@ void main() {
       expect(GeoUtils.isWithinCatchRange(userPoint, closePoint), isTrue);
       expect(GeoUtils.isWithinRadarRange(userPoint, closePoint), isTrue);
 
-      // 2. Point at ~2.5m (Between 1m and 5m): Visible but NOT Catchable
-      const midPoint = LatLng(16.060172, 108.15180); // ~2.4m
-      expect(GeoUtils.isWithinVisibilityRange(userPoint, midPoint), isTrue);
-      expect(GeoUtils.isWithinCatchRange(userPoint, midPoint), isFalse);
-      expect(GeoUtils.isWithinRadarRange(userPoint, midPoint), isFalse);
+      // 2. Point at ~2.0m (Within 2.5m catch boundary): Visible & Catchable
+      const withinCatchPoint = LatLng(16.060168, 108.15180); // ~2.0m
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, withinCatchPoint), isTrue);
+      expect(GeoUtils.isWithinCatchRange(userPoint, withinCatchPoint), isTrue);
+      expect(GeoUtils.isWithinRadarRange(userPoint, withinCatchPoint), isTrue);
 
-      // 3. Point at ~10m (Beyond 5m): Hidden (NOT Visible & NOT Catchable)
+      // 3. Point at ~3.5m (Between 2.5m and 5m): Visible but NOT Catchable
+      const visibleOnlyPoint = LatLng(16.060182, 108.15180); // ~3.5m
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, visibleOnlyPoint), isTrue);
+      expect(GeoUtils.isWithinCatchRange(userPoint, visibleOnlyPoint), isFalse);
+      expect(GeoUtils.isWithinRadarRange(userPoint, visibleOnlyPoint), isFalse);
+
+      // 4. Point at ~10m (Beyond 5m): Hidden (NOT Visible & NOT Catchable)
       const gatePoint = LatLng(16.060210, 108.151740); // ~9.2m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, gatePoint), isFalse);
       expect(GeoUtils.isWithinCatchRange(userPoint, gatePoint), isFalse);
       expect(GeoUtils.isWithinRadarRange(userPoint, gatePoint), isFalse);
 
-      // 4. Point at ~100m: Far away, strictly hidden
+      // 5. Point at ~100m: Far away, strictly hidden
       const farPoint = LatLng(16.06100, 108.15250);
       expect(GeoUtils.isWithinVisibilityRange(userPoint, farPoint), isFalse);
       expect(GeoUtils.isWithinCatchRange(userPoint, farPoint), isFalse);

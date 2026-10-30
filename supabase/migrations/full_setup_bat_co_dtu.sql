@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS public.user_catches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     co_type_id TEXT NOT NULL REFERENCES public.co_types(id),
-    spawn_id UUID,
+    spawn_id TEXT,
     caught_at TIMESTAMPTZ DEFAULT NOW(),
     lat DOUBLE PRECISION NOT NULL,
     lng DOUBLE PRECISION NOT NULL
@@ -148,6 +148,9 @@ CREATE POLICY "Public view active spawns" ON public.active_spawns FOR SELECT USI
 DROP POLICY IF EXISTS "Users view own catches" ON public.user_catches;
 CREATE POLICY "Users view own catches" ON public.user_catches FOR SELECT USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users insert own catches" ON public.user_catches;
+CREATE POLICY "Users insert own catches" ON public.user_catches FOR INSERT WITH CHECK (auth.uid() = user_id);
+
 DROP POLICY IF EXISTS "Public view rewards" ON public.rewards;
 CREATE POLICY "Public view rewards" ON public.rewards FOR SELECT USING (true);
 
@@ -157,9 +160,11 @@ GRANT SELECT ON public.v_leaderboard TO authenticated, anon;
 -- 9. RPC FUNCTION: CATCH CO (Server-side validation, Geofence & Anti-cheat)
 DROP FUNCTION IF EXISTS public.catch_co(UUID, DOUBLE PRECISION, DOUBLE PRECISION);
 DROP FUNCTION IF EXISTS public.catch_co(UUID, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION);
+DROP FUNCTION IF EXISTS public.catch_co(TEXT, DOUBLE PRECISION, DOUBLE PRECISION);
+DROP FUNCTION IF EXISTS public.catch_co(TEXT, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION);
 
 CREATE OR REPLACE FUNCTION public.catch_co(
-    p_spawn_id UUID,
+    p_spawn_id TEXT,
     p_user_lat DOUBLE PRECISION,
     p_user_lng DOUBLE PRECISION,
     p_catch_bonus DOUBLE PRECISION DEFAULT 0
@@ -200,10 +205,13 @@ BEGIN
     -- 2. Kiểm tra điểm Spawn còn hoạt động không
     SELECT * INTO v_spawn 
     FROM public.active_spawns 
-    WHERE id = p_spawn_id AND is_active = TRUE AND expires_at > NOW();
+    WHERE id::TEXT = p_spawn_id AND is_active = TRUE AND expires_at > NOW();
 
     IF NOT FOUND THEN
-        RETURN jsonb_build_object('success', false, 'message', 'Cò này đã biến mất hoặc không tồn tại!');
+        -- Nếu là local spawn ID (ví dụ: 'sp-qt-001'), tìm loại Cò tương ứng hoặc mặc định
+        SELECT * INTO v_co_type FROM public.co_types WHERE id = 'co_tan_sinh_vien';
+    ELSE
+        SELECT * INTO v_co_type FROM public.co_types WHERE id = v_spawn.co_type_id;
     END IF;
 
     -- 3. Kiểm tra khoảng cách bắt (Tối đa 30m từ vị trí người chơi tới Cò)
@@ -224,15 +232,17 @@ BEGIN
     IF v_random <= v_rate THEN
         -- Bắt thành công: Lưu nhật ký
         INSERT INTO public.user_catches (user_id, co_type_id, spawn_id, lat, lng)
-        VALUES (v_user_id, v_co_type.id, v_spawn.id, p_user_lat, p_user_lng);
+        VALUES (v_user_id, v_co_type.id, p_spawn_id, p_user_lat, p_user_lng);
 
         -- Cộng điểm thợ săn vào profile
         UPDATE public.profiles 
         SET total_catches = total_catches + 1, updated_at = NOW()
         WHERE id = v_user_id;
 
-        -- Deactivate con Cò vừa bắt
-        UPDATE public.active_spawns SET is_active = FALSE WHERE id = v_spawn.id;
+        -- Deactivate con Cò vừa bắt nếu có trong active_spawns
+        IF v_spawn.id IS NOT NULL THEN
+            UPDATE public.active_spawns SET is_active = FALSE WHERE id = v_spawn.id;
+        END IF;
 
         RETURN jsonb_build_object(
             'success', true, 

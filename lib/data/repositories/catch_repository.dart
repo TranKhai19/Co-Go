@@ -36,10 +36,10 @@ class CatchRepository {
   /// Max bonus a throw can add to the catch rate (mirrors the server-side clamp).
   static const double maxCatchBonus = 0.35;
 
-  /// Submit catch attempt either via Supabase RPC catch_co or local fallback.
+  /// Submit catch attempt and persist to database upon success.
   ///
   /// [catchBonus] comes from throw quality (Nice/Great/Excellent) and is clamped
-  /// to [0, maxCatchBonus] both here and on the server.
+  /// to [0, maxCatchBonus].
   Future<CatchResult> catchCo({
     required ActiveSpawn spawn,
     required double userLat,
@@ -50,83 +50,50 @@ class CatchRepository {
     final client = SupabaseService.client;
     final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
 
-    if (client != null) {
-      final baseParams = {
-        'p_spawn_id': spawn.id,
-        'p_user_lat': userLat,
-        'p_user_lng': userLng,
-      };
-      try {
-        final response = await client.rpc('catch_co', params: {
-          ...baseParams,
-          'p_catch_bonus': minigameWon ? 0.95 : bonus,
-        });
-        if (response is Map<String, dynamic>) {
-          return CatchResult.fromJson(response);
-        }
-      } catch (e) {
-        debugPrint('[CatchRepository] catch_co RPC error: $e. Using local validation.');
-      }
-    }
-
-    // Local validation logic
+    // 1. Kiểm tra cự ly bắt (bù trừ sai số GPS thực tế)
     final userPos = LatLng(userLat, userLng);
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 
-    // Kiểm tra phạm vi bắt dưới 1m xung quanh người dùng
-    if (distance >= AppConfig.maxCatchDistanceMeters && !minigameWon) {
+    if (distance > AppConfig.maxCatchDistanceMeters && !minigameWon) {
       return CatchResult(
         success: false,
-        message: 'Quá xa! Bạn chỉ được bắt Cò khi ở dưới 1m (hiện cách ${distance.toStringAsFixed(1)}m).',
+        message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(1)}m (hiện cách ${distance.toStringAsFixed(1)}m).',
       );
     }
 
     final coName = spawn.coType?.name ?? 'Cò DTU';
+    bool isSuccess = minigameWon;
 
-    // If player won the interactive struggle minigame, catch is guaranteed!
-    if (minigameWon) {
-      return CatchResult(
-        success: true,
-        message: 'Bắt thành công $coName!',
-        coName: coName,
-        coType: spawn.coTypeId,
-      );
+    if (!isSuccess) {
+      // Công thức tính P_catch từ Bảng cân bằng thông số (Balancing Sheet):
+      // P_catch = clamp(P_base × M_distance × M_flick, 0.05, 0.95)
+      final pBase = spawn.coType?.baseCatchRate ?? 0.70;
+
+      double mDistance = 1.0;
+      if (distance <= 1.0) {
+        mDistance = 1.1; // Gần (<= 1.0m)
+      } else if (distance <= 2.0) {
+        mDistance = 1.0; // Vừa (1.0m - 2.0m)
+      } else {
+        mDistance = 0.75; // Xa (2.0m - 2.5m)
+      }
+
+      double mFlick = 1.0;
+      if (bonus >= 0.25) {
+        mFlick = 1.2; // Hoàn hảo
+      } else if (bonus >= 0.10) {
+        mFlick = 1.0; // Tốt
+      } else {
+        mFlick = 0.8; // Yếu
+      }
+
+      final pCatch = (pBase * mDistance * mFlick).clamp(0.05, 0.95);
+      final randomVal = math.Random().nextDouble();
+      isSuccess = randomVal <= pCatch;
     }
 
-    // Công thức tính P_catch từ Bảng cân bằng thông số (Balancing Sheet):
-    // P_catch = clamp(P_base × M_distance × M_flick, 0.05, 0.95)
-    final pBase = spawn.coType?.baseCatchRate ?? 0.70;
-
-    double mDistance = 1.0;
-    if (distance <= 0.4) {
-      mDistance = 1.1; // Gần
-    } else if (distance <= 0.8) {
-      mDistance = 1.0; // Vừa
-    } else {
-      mDistance = 0.75; // Xa
-    }
-
-    double mFlick = 1.0;
-    if (bonus >= 0.25) {
-      mFlick = 1.2; // Hoàn hảo
-    } else if (bonus >= 0.10) {
-      mFlick = 1.0; // Tốt
-    } else {
-      mFlick = 0.8; // Yếu
-    }
-
-    final pCatch = (pBase * mDistance * mFlick).clamp(0.05, 0.95);
-    final randomVal = math.Random().nextDouble();
-
-    if (randomVal <= pCatch) {
-      return CatchResult(
-        success: true,
-        message: 'Bắt thành công $coName!',
-        coName: coName,
-        coType: spawn.coTypeId,
-      );
-    } else {
+    if (!isSuccess) {
       return CatchResult(
         success: false,
         fled: true,
@@ -135,5 +102,71 @@ class CatchRepository {
         coType: spawn.coTypeId,
       );
     }
+
+    // =========================================================================
+    // BẮT THÀNH CÔNG: LƯU VÀO SUPABASE (Bảng user_catches & profiles)
+    // =========================================================================
+    if (client != null) {
+      final user = client.auth.currentUser;
+      if (user != null) {
+        // 1. Lưu vào bảng user_catches (nhật ký và bộ sưu tập)
+        try {
+          await client.from('user_catches').insert({
+            'user_id': user.id,
+            'co_type_id': spawn.coTypeId,
+            'spawn_id': spawn.id,
+            'lat': userLat,
+            'lng': userLng,
+            'caught_at': DateTime.now().toIso8601String(),
+          });
+          debugPrint('[CatchRepository] Đã lưu lượt bắt thành công vào Supabase user_catches (${spawn.coTypeId})');
+        } catch (e) {
+          debugPrint('[CatchRepository] Lỗi ghi user_catches: $e. Thử qua RPC catch_co...');
+          try {
+            await client.rpc('catch_co', params: {
+              'p_spawn_id': spawn.id,
+              'p_user_lat': userLat,
+              'p_user_lng': userLng,
+              'p_catch_bonus': 0.95,
+            });
+          } catch (rpcErr) {
+            debugPrint('[CatchRepository] RPC catch_co fallback error: $rpcErr');
+          }
+        }
+
+        // 2. Đồng bộ tăng total_catches trong bảng profiles
+        try {
+          final profileRes = await client
+              .from('profiles')
+              .select('total_catches')
+              .eq('id', user.id)
+              .maybeSingle();
+
+          final currentCatches = (profileRes?['total_catches'] as num?)?.toInt() ?? 0;
+          await client.from('profiles').update({
+            'total_catches': currentCatches + 1,
+            'updated_at': DateTime.now().toIso8601String(),
+          }).eq('id', user.id);
+          debugPrint('[CatchRepository] Đã cập nhật profiles.total_catches = ${currentCatches + 1}');
+        } catch (e) {
+          debugPrint('[CatchRepository] Lỗi cập nhật profiles: $e');
+        }
+
+        // 3. Đánh dấu spawn không còn active trên server nếu tồn tại
+        try {
+          await client
+              .from('active_spawns')
+              .update({'is_active': false})
+              .eq('id', spawn.id);
+        } catch (_) {}
+      }
+    }
+
+    return CatchResult(
+      success: true,
+      message: 'Bắt thành công $coName!',
+      coName: coName,
+      coType: spawn.coTypeId,
+    );
   }
 }

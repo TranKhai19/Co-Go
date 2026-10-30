@@ -289,8 +289,13 @@ class SpawnRepository {
   /// - 14 Very Rare (14%)
   /// - 3 Boss / Sử thi (3%)
   ///
-  /// Includes spawns directly at distance <= 1m around center and key landmarks
-  /// so players on GPS within 1m can catch them immediately!
+  /// Natural campus distribution:
+  /// - Spawns are spaced comfortably across campus zones (15m - 230m).
+  /// - At the center start point: exactly 1 catchable stork (<= 2.0m) and 1 nearby visible stork (~3.8m).
+  /// - Exactly 1 stork per landmark.
+  /// - Remaining ~88 storks are dispersed across walking corridors, courtyards, and campus rings
+  ///   using a phyllotaxis / golden-angle distribution (step * 137.5 deg) with a min distance separation
+  ///   of 15m - 30m, avoiding dense clustering or overlapping markers.
   static List<ActiveSpawn> _buildCampusSpawns({
     required String prefix,
     required LatLng center,
@@ -307,40 +312,40 @@ class SpawnRepository {
 
     final points = <LatLng>[];
 
-    // 1. Spawns immediately at center within < 1.0m catch radius (distance < 1.0m)
-    points.add(center); // 0.0m
-    points.add(LatLng(center.latitude + 0.35 * latPerMeter, center.longitude + 0.30 * lngPerMeter)); // ~0.46m
-    points.add(LatLng(center.latitude - 0.40 * latPerMeter, center.longitude + 0.35 * lngPerMeter)); // ~0.53m
-    points.add(LatLng(center.latitude + 0.30 * latPerMeter, center.longitude - 0.45 * lngPerMeter)); // ~0.54m
-    points.add(LatLng(center.latitude - 0.45 * latPerMeter, center.longitude - 0.40 * lngPerMeter)); // ~0.60m
-    points.add(LatLng(center.latitude + 0.55 * latPerMeter, center.longitude - 0.30 * lngPerMeter)); // ~0.63m
-    points.add(LatLng(center.latitude - 0.20 * latPerMeter, center.longitude + 0.65 * lngPerMeter)); // ~0.68m
-    points.add(LatLng(center.latitude + 0.50 * latPerMeter, center.longitude + 0.50 * lngPerMeter)); // ~0.71m
+    // 1. Starting spot around center:
+    // Only 2 storks here (1 directly catchable at 1.2m, 1 visible in fog-of-war at 3.8m).
+    // This avoids crowding the screen when player opens the app!
+    points.add(LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter)); // ~1.2m (Catchable)
+    points.add(LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter)); // ~3.8m (Visible in 5m radius)
 
-    // 2. Spawns in the 5m visibility zone around center (1.5m to 4.5m)
-    // Cò đã xuất hiện trong tầm nhìn 5m, người chơi tiến lại gần < 1m là bắt được
-    points.add(LatLng(center.latitude + 1.5 * latPerMeter, center.longitude + 1.2 * lngPerMeter)); // ~1.9m
-    points.add(LatLng(center.latitude - 2.0 * latPerMeter, center.longitude + 1.5 * lngPerMeter)); // ~2.5m
-    points.add(LatLng(center.latitude + 1.8 * latPerMeter, center.longitude - 2.6 * lngPerMeter)); // ~3.2m
-    points.add(LatLng(center.latitude - 3.0 * latPerMeter, center.longitude - 2.5 * lngPerMeter)); // ~3.9m
-    points.add(LatLng(center.latitude + 2.5 * latPerMeter, center.longitude + 3.5 * lngPerMeter)); // ~4.3m
-
-    // 3. Add each landmark with immediate (< 1m) and close points (< 5m)
-    for (final lm in landmarks) {
-      points.add(lm); // 0.0m at landmark
-      points.add(LatLng(lm.latitude + 0.40 * latPerMeter, lm.longitude + 0.30 * lngPerMeter)); // ~0.5m
-      points.add(LatLng(lm.latitude - 1.80 * latPerMeter, lm.longitude + 1.50 * lngPerMeter)); // ~2.3m
+    // 2. Exactly 1 spawn at each major landmark (spaced out across the campus facilities)
+    // Landmarks are distributed across buildings, cafeterias, libraries, parking, etc.
+    for (int i = 0; i < landmarks.length; i++) {
+      final lm = landmarks[i];
+      // Offset slightly (1.5m) so it's not strictly on the geometric coordinate
+      final offsetAngle = (i * 36.0) * (math.pi / 180.0);
+      final dLat = 1.5 * math.cos(offsetAngle) * latPerMeter;
+      final dLng = 1.5 * math.sin(offsetAngle) * lngPerMeter;
+      points.add(LatLng(lm.latitude + dLat, lm.longitude + dLng));
     }
 
-    // 3. Complete the list up to 100 points across campus walkways (all within 250m)
+    // 3. Disperse remaining storks (~88 storks) evenly throughout the campus geofence (15m to 235m)
+    // Using a golden-angle spiral (137.5077 degrees) ensuring points are separated and do not cluster.
     int step = 0;
     while (points.length < 100) {
-      final lm = landmarks[step % landmarks.length];
-      final angle = (step * 137.5) * (math.pi / 180.0);
-      final radiusMeters = 1.2 + (step % 14) * 2.8; // Radius from 1.2m to ~40m
+      // Golden angle rotation
+      final angle = (step * 137.5077) * (math.pi / 180.0);
+
+      // Distribute radius from 18m out to 230m across concentric bands
+      // Band indexing spreads spawns across inner court, middle corridors, outer perimeter
+      final bandIndex = step % 8; 
+      final baseRadius = 18.0 + (bandIndex * 26.5); // 18m, 44.5m, 71m, 97.5m, 124m, 150.5m, 177m, 203.5m
+      final jitter = ((step * 7) % 15) - 7.0; // +/- 7m jitter
+      final radiusMeters = math.min(235.0, math.max(15.0, baseRadius + jitter));
+
       final dLat = radiusMeters * math.cos(angle) * latPerMeter;
       final dLng = radiusMeters * math.sin(angle) * lngPerMeter;
-      points.add(LatLng(lm.latitude + dLat, lm.longitude + dLng));
+      points.add(LatLng(center.latitude + dLat, center.longitude + dLng));
       step++;
     }
 

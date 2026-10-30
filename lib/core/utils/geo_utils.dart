@@ -68,13 +68,13 @@ class GeoUtils {
         AppConfig.spawnVisibilityRadiusMeters;
   }
 
-  /// Kiểm tra người dùng có đủ gần để bắt Cò hay không (khoảng cách dưới 1m)
+  /// Kiểm tra người dùng có đủ gần để bắt Cò hay không (trong bán kính 2.5m bù sai số GPS)
   static bool isWithinCatchRange(LatLng userLocation, LatLng targetLocation) {
-    return distanceMeters(userLocation, targetLocation) <
+    return distanceMeters(userLocation, targetLocation) <=
         AppConfig.maxCatchDistanceMeters;
   }
 
-  /// Check if user is close enough to target Cò (dưới 1m) - backward compatible
+  /// Check if user is close enough to target Cò (trong bán kính bắt) - backward compatible
   static bool isWithinRadarRange(LatLng userLocation, LatLng targetLocation) {
     return isWithinCatchRange(userLocation, targetLocation);
   }

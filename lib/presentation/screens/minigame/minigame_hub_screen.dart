@@ -112,8 +112,8 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   inRange > 0
-                      ? '$inRange Cò có thể bắt (<1m)!'
-                      : 'Đến gần dưới 1m để bắt Cò',
+                      ? '$inRange Cò có thể bắt (≤2.5m)!'
+                      : 'Đến gần trong 2.5m để bắt Cò',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -218,7 +218,7 @@ class _SpawnRow extends StatelessWidget {
                 foregroundColor: near ? Colors.white : GameColors.textMuted,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
               ),
-              child: Text(near ? 'Bắt ngay' : 'Lại gần (<1m)'),
+              child: Text(near ? 'Bắt ngay' : 'Lại gần (≤2.5m)'),
             ),
           ),
         ],

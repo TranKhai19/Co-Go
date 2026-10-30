@@ -29,11 +29,11 @@ class ActiveSpawn {
   bool get isVisible =>
       (distanceToUser ?? double.infinity) <= AppConfig.spawnVisibilityRadiusMeters;
 
-  /// Chỉ cho phép bắt khi khoảng cách dưới 1m (< 1.0m)
+  /// Chỉ cho phép bắt khi nằm trong bán kính 2.5m (bù trừ sai số GPS)
   bool get isCatchable =>
-      (distanceToUser ?? double.infinity) < AppConfig.maxCatchDistanceMeters;
+      (distanceToUser ?? double.infinity) <= AppConfig.maxCatchDistanceMeters;
 
-  /// Chỉ cho phép tương tác / bắt khi ở trong phạm vi dưới 1m (backward compatibility)
+  /// Chỉ cho phép tương tác / bắt khi ở trong phạm vi bắt (backward compatibility)
   bool get isWithinRadar => isCatchable;
 
   ActiveSpawn copyWith({

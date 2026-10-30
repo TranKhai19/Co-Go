@@ -254,7 +254,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Cơ chế ẩn: Cò chỉ xuất hiện trong bán kính 5m quanh bạn và chỉ được bắt khi tiến lại gần dưới 1m.',
+                          'Cơ chế ẩn: Cò chỉ xuất hiện trong bán kính 5m quanh bạn và có thể bắt khi tiến lại gần trong bán kính 2.5m (bù sai số GPS thực tế).',
                           style: TextStyle(fontSize: 11.5, color: GameColors.textMuted),
                         ),
                       ),
