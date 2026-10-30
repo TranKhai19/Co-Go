@@ -88,43 +88,32 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
                 height: 38,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isNearby ? GameColors.surface : GameColors.surface.withOpacity(0.8),
+                  color: Colors.white,
                   border: Border.all(
-                    color: isNearby ? rarityColor : Colors.grey.shade600,
-                    width: isNearby ? 2.5 : 1.5,
+                    color: isNearby ? rarityColor : Colors.white,
+                    width: isNearby ? 2.5 : 2,
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: isNearby
-                          ? rarityColor.withOpacity(0.6)
-                          : Colors.black38,
-                      blurRadius: isNearby ? 8 : 4,
+                          ? rarityColor.withOpacity(0.5)
+                          : Colors.black26,
+                      blurRadius: isNearby ? 8 : 5,
                       offset: const Offset(0, 2),
                     ),
                   ],
                 ),
                 child: ClipOval(
-                  child: ColorFiltered(
-                    // Grey out Cò that are still out of radar range
-                    colorFilter: isNearby
-                        ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
-                        : const ColorFilter.matrix(<double>[
-                            0.33, 0.33, 0.33, 0, 0, //
-                            0.33, 0.33, 0.33, 0, 0, //
-                            0.33, 0.33, 0.33, 0, 0, //
-                            0, 0, 0, 0.85, 0,
-                          ]),
-                    child: Image.asset(
-                      spawn.coType?.spriteAsset ??
-                          CoType.spriteAssetFor(spawn.coTypeId),
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0.1, -0.85), // focus on the head
-                      filterQuality: FilterQuality.medium,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.person_search_rounded,
-                        size: 20,
-                        color: isNearby ? rarityColor : Colors.grey.shade400,
-                      ),
+                  child: Image.asset(
+                    spawn.coType?.spriteAsset ??
+                        CoType.spriteAssetFor(spawn.coTypeId),
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0.1, -0.85), // focus on the head
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.person_search_rounded,
+                      size: 20,
+                      color: isNearby ? rarityColor : Colors.grey.shade400,
                     ),
                   ),
                 ),
@@ -138,16 +127,16 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: isNearby ? rarityColor : Colors.black87,
-              borderRadius: BorderRadius.circular(8),
+              color: isNearby ? GameColors.primary : Colors.white,
+              borderRadius: BorderRadius.circular(10),
               boxShadow: const [
-                BoxShadow(color: Colors.black26, blurRadius: 4),
+                BoxShadow(color: Colors.black12, blurRadius: 4),
               ],
             ),
             child: Text(
               isNearby ? 'BẮT NGAY!' : distanceText,
               style: TextStyle(
-                color: isNearby ? Colors.white : Colors.white70,
+                color: isNearby ? Colors.white : GameColors.text,
                 fontSize: 9,
                 fontWeight: isNearby ? FontWeight.w900 : FontWeight.w500,
                 letterSpacing: isNearby ? 0.4 : 0,

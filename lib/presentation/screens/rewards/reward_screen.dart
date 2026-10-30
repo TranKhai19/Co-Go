@@ -4,456 +4,408 @@ import '../../../core/constants/game_colors.dart';
 import '../../../data/models/reward.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/reward_provider.dart';
-import '../auth/login_screen.dart';
+import '../../widgets/ui_kit.dart';
 import 'widgets/qr_claim_dialog.dart';
 
-class RewardScreen extends ConsumerWidget {
+/// Màn hình "Đổi quà" (mockup #11).
+class RewardScreen extends ConsumerStatefulWidget {
   const RewardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RewardScreen> createState() => _RewardScreenState();
+}
+
+class _RewardScreenState extends ConsumerState<RewardScreen> {
+  int _categoryTab = 0; // 0: Voucher, 1: Vật phẩm
+  bool _onlyAvailable = false;
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final rewardState = ref.watch(rewardProvider);
     final userCatches = authState.profile.totalCatches;
 
+    final targetCategory = _categoryTab == 0 ? 'voucher' : 'item';
+
+    var filtered = rewardState.rewards
+        .where((r) => r.category == targetCategory)
+        .toList();
+
+    if (_onlyAvailable) {
+      filtered = filtered
+          .where((r) => r.isUnlocked(userCatches) && !r.isClaimed)
+          .toList();
+    }
+
     return Scaffold(
-      backgroundColor: GameColors.background,
+      backgroundColor: GameColors.bg,
       appBar: AppBar(
-        backgroundColor: GameColors.surface,
-        elevation: 0,
-        title: const Text(
-          'Kho Quà & Thành Tích DTU',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
+        title: const Text('Kho quà & Voucher'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: Colors.white70),
-            tooltip: 'Đăng xuất tài khoản DTU',
-            onPressed: () => _confirmSignOut(context, ref),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: CoinBadge(value: userCatches, icon: Icons.flutter_dash),
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.read(rewardProvider.notifier).loadRewards(),
-        child: SingleChildScrollView(
+        child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Profile Achievement Header Card
-              _buildProfileCard(context, ref, authState.profile.fullName,
-                  authState.profile.studentId, userCatches),
-
-              const SizedBox(height: 24),
-
-              // 2. Section Title
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Mốc Đổi Quà Sinh Viên',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: GameColors.surfaceLight,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Đã bắt: $userCatches Cò',
-                      style: const TextStyle(
-                        color: GameColors.dtuSecondary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // 3. Rewards List
-              if (rewardState.isLoading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32.0),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
-              else
-                ...rewardState.rewards.map(
-                  (reward) => _buildRewardCard(context, ref, reward, userCatches),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfileCard(
-      BuildContext context, WidgetRef ref, String name, String studentId, int catches) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [GameColors.dtuPrimaryDark, GameColors.dtuPrimary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: GameColors.dtuPrimary.withOpacity(0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.2),
-                  border: Border.all(color: GameColors.dtuSecondary, width: 2),
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.school_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'MSSV: $studentId',
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Cơ sở 120 Hoàng Minh Thảo • DTU',
-                      style: TextStyle(
-                        color: GameColors.dtuSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.logout_rounded, color: Colors.white70),
-                tooltip: 'Đăng xuất',
-                onPressed: () => _confirmSignOut(context, ref),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              borderRadius: BorderRadius.circular(12),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          children: [
+            // Top Main Tabs: Voucher vs Vật phẩm (Mockup #11)
+            _SegmentedTabs(
+              labels: const ['Voucher', 'Vật phẩm'],
+              index: _categoryTab,
+              onChanged: (i) => setState(() => _categoryTab = i),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            const SizedBox(height: 12),
+
+            // Sub-filter: Tất cả / Có thể đổi
+            Row(
               children: [
-                const Text(
-                  'Tổng số Cò đã tóm gọn:',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                _FilterChip(
+                  label: 'Tất cả',
+                  isSelected: !_onlyAvailable,
+                  onTap: () => setState(() => _onlyAvailable = false),
                 ),
-                Row(
-                  children: [
-                    const Icon(Icons.military_tech_rounded,
-                        color: GameColors.dtuSecondary, size: 22),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$catches',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: 'Có thể đổi ngay',
+                  isSelected: _onlyAvailable,
+                  onTap: () => setState(() => _onlyAvailable = true),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 14),
+
+            if (rewardState.isLoading)
+              const Padding(
+                padding: EdgeInsets.all(32.0),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (filtered.isEmpty)
+              AppCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    children: [
+                      Icon(
+                        _categoryTab == 0
+                            ? Icons.confirmation_number_outlined
+                            : Icons.card_giftcard_outlined,
+                        size: 48,
+                        color: GameColors.textHint,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _onlyAvailable
+                            ? 'Chưa có phần thưởng nào đủ điều kiện đổi lúc này.\nHãy bắt thêm Cò để mở khóa nhé!'
+                            : 'Không tìm thấy quà phù hợp.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: GameColors.textMuted,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              ...filtered.map(
+                (reward) => _RewardCard(
+                  reward: reward,
+                  userCatches: userCatches,
+                  onRedeem: () => _openClaim(reward),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildRewardCard(
-    BuildContext context,
-    WidgetRef ref,
-    RewardMilestone reward,
-    int userCatches,
-  ) {
+  void _openClaim(RewardMilestone reward) {
+    showDialog(
+      context: context,
+      builder: (ctx) => QrClaimDialog(
+        reward: reward,
+        studentId: ref.read(authProvider).profile.studentId,
+        onClaimConfirmed: () {
+          ref.read(rewardProvider.notifier).claim(reward.id);
+        },
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _FilterChip({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? GameColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? GameColors.primary : GameColors.border,
+          ),
+          boxShadow: isSelected ? GameColors.softShadow(0.12) : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? Colors.white : GameColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentedTabs extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  const _SegmentedTabs({
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: GameColors.softShadow(0.05),
+      ),
+      child: Row(
+        children: List.generate(labels.length, (i) {
+          final selected = i == index;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected ? GameColors.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  labels[i],
+                  style: TextStyle(
+                    color: selected ? Colors.white : GameColors.textMuted,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _RewardCard extends StatelessWidget {
+  final RewardMilestone reward;
+  final int userCatches;
+  final VoidCallback onRedeem;
+
+  const _RewardCard({
+    required this.reward,
+    required this.userCatches,
+    required this.onRedeem,
+  });
+
+  IconData get _icon {
+    final t = reward.title.toLowerCase();
+    if (t.contains('trà') || t.contains('sữa')) return Icons.local_cafe_rounded;
+    if (t.contains('cà phê') || t.contains('coffee')) return Icons.coffee_rounded;
+    if (t.contains('in') || t.contains('tài liệu')) return Icons.print_rounded;
+    if (t.contains('cơm') || t.contains('ăn')) return Icons.restaurant_rounded;
+    if (t.contains('xe') || t.contains('parking')) return Icons.two_wheeler_rounded;
+    if (t.contains('móc') || t.contains('khóa')) return Icons.key_rounded;
+    if (t.contains('sticker')) return Icons.auto_awesome_rounded;
+    if (t.contains('bình') || t.contains('inox')) return Icons.local_drink_rounded;
+    if (t.contains('áo') || t.contains('thun')) return Icons.checkroom_rounded;
+    return Icons.confirmation_number_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isUnlocked = reward.isUnlocked(userCatches);
     final progress = (userCatches / reward.requiredCatches).clamp(0.0, 1.0);
 
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: GameColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isUnlocked
-              ? GameColors.dtuSecondary.withOpacity(0.4)
-              : Colors.white10,
-        ),
-      ),
-      child: Column(
+      padding: const EdgeInsets.all(14),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isUnlocked
-                      ? GameColors.dtuSecondary.withOpacity(0.15)
-                      : Colors.white.withOpacity(0.05),
-                  shape: BoxShape.circle,
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: isUnlocked
+                  ? const Color(0xFFFFF1E6)
+                  : GameColors.cardMuted,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              isUnlocked ? _icon : Icons.lock_rounded,
+              size: 32,
+              color: isUnlocked ? GameColors.primary : GameColors.textHint,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  reward.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                  ),
                 ),
-                child: Icon(
-                  isUnlocked ? Icons.card_giftcard_rounded : Icons.lock_rounded,
-                  color: isUnlocked
-                      ? GameColors.dtuSecondary
-                      : Colors.grey.shade500,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      reward.title,
-                      style: TextStyle(
-                        color: isUnlocked ? Colors.white : Colors.grey.shade300,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                      ),
+                if (reward.description.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    reward.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: GameColors.textMuted,
                     ),
-                    const SizedBox(height: 4),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.flutter_dash,
+                        size: 15, color: GameColors.accent),
+                    const SizedBox(width: 4),
                     Text(
-                      reward.description,
-                      style: TextStyle(
-                        color: Colors.grey.shade400,
-                        fontSize: 12,
+                      '${reward.requiredCatches} Cò',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: GameColors.text,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Progress Bar
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Tiến độ: $userCatches / ${reward.requiredCatches} Cò',
-                style: TextStyle(
-                  color: isUnlocked ? GameColors.dtuSecondary : Colors.grey,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                '${(progress * 100).toInt()}%',
-                style: TextStyle(
-                  color: isUnlocked ? Colors.white : Colors.grey,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.white10,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isUnlocked ? GameColors.dtuSecondary : GameColors.dtuPrimary,
-              ),
-              minHeight: 8,
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Action Button
-          SizedBox(
-            width: double.infinity,
-            child: reward.isClaimed
-                ? Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: GameColors.successGreen.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: GameColors.successGreen.withOpacity(0.4),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.check_circle_rounded,
-                            color: GameColors.successGreen, size: 18),
-                        SizedBox(width: 8),
-                        Text(
-                          'ĐÃ ĐỔI THÀNH CÔNG',
-                          style: TextStyle(
-                            color: GameColors.successGreen,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                if (!isUnlocked) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 6,
                           ),
                         ),
-                      ],
-                    ),
-                  )
-                : ElevatedButton.icon(
-                    onPressed: isUnlocked
-                        ? () {
-                            showDialog(
-                              context: context,
-                              builder: (ctx) => QrClaimDialog(
-                                reward: reward,
-                                studentId: ref.read(authProvider).profile.studentId,
-                                onClaimConfirmed: () {
-                                  ref
-                                      .read(rewardProvider.notifier)
-                                      .claim(reward.id);
-                                },
-                              ),
-                            );
-                          }
-                        : null,
-                    icon: Icon(
-                      isUnlocked
-                          ? Icons.qr_code_2_rounded
-                          : Icons.lock_outline_rounded,
-                      size: 18,
-                    ),
-                    label: Text(
-                      isUnlocked
-                          ? 'ĐỔI QUÀ NGAY (MÃ QR)'
-                          : 'CẦN THÊM ${reward.requiredCatches - userCatches} CÒ',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$userCatches/${reward.requiredCatches}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: GameColors.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (reward.isClaimed)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: GameColors.success.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_circle_rounded,
+                          color: GameColors.success, size: 14),
+                      SizedBox(width: 4),
+                      Text(
+                        'Đã đổi',
+                        style: TextStyle(
+                          color: GameColors.success,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 34,
+                  child: ElevatedButton(
+                    onPressed: isUnlocked ? onRedeem : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: GameColors.dtuSecondary,
-                      foregroundColor: Colors.black87,
-                      disabledBackgroundColor: Colors.white.withOpacity(0.08),
-                      disabledForegroundColor: Colors.grey.shade600,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      disabledBackgroundColor: GameColors.cardMuted,
+                      disabledForegroundColor: GameColors.textHint,
+                    ),
+                    child: Text(
+                      isUnlocked
+                          ? 'Đổi ngay'
+                          : 'Còn ${reward.requiredCatches - userCatches}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmSignOut(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: GameColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.logout_rounded, color: GameColors.warningRed),
-            SizedBox(width: 8),
-            Text(
-              'Đăng xuất',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
-              ),
-            ),
-          ],
-        ),
-        content: const Text(
-          'Bạn có chắc chắn muốn đăng xuất tài khoản sinh viên DTU khỏi ứng dụng?',
-          style: TextStyle(color: Colors.white70, fontSize: 13.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: GameColors.warningRed,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await ref.read(authProvider.notifier).signOut();
-              if (context.mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-                );
-              }
-            },
-            child: const Text(
-              'Đăng Xuất',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+                ),
+            ],
           ),
         ],
       ),

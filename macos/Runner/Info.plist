@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để phát hiện Cò xung quanh khuôn viên trường.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để cảnh báo radar khi có Cò lân cận.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để hiển thị vị trí trên bản đồ.</string>
 </dict>
 </plist>

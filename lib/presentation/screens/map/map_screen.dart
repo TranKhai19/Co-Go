@@ -3,13 +3,14 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/game_colors.dart';
+import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
-import '../../../logic/providers/auth_provider.dart';
+import '../../../data/models/co_type.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/debug_location_sheet.dart';
-import '../catch/catch_screen.dart';
-import '../auth/login_screen.dart';
+import '../../widgets/ui_kit.dart';
+import '../catch/catch_launcher.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
 import 'widgets/mock_location_banner.dart';
@@ -52,7 +53,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       duration: const Duration(milliseconds: 2000),
     )..repeat();
 
-    _radarRadiusAnimation = Tween<double>(begin: 5.0, end: 25.0).animate(
+    _radarRadiusAnimation = Tween<double>(begin: 0.5, end: AppConfig.spawnVisibilityRadiusMeters).animate(
       CurvedAnimation(parent: _radarPulseController, curve: Curves.easeOutQuad),
     );
 
@@ -69,104 +70,93 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   void _onCoMarkerTapped(ActiveSpawn spawn) {
-    final location = ref.read(locationProvider);
-
-    // 1. Anti-Cheat Check: Mock Location
-    if (location.isMockLocation) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Phát hiện giả lập GPS (Mock Location)! Không thể bắt.'),
-          backgroundColor: GameColors.warningRed,
-        ),
-      );
-      return;
-    }
-
-    // 2. Geofence Check: Out of Campus (>250m)
-    if (location.isOutOfCampus) {
-      final campusName = location.currentCampus?.name ?? 'cơ sở DTU';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Bạn đang ở ngoài $campusName! Hãy vào trường để bắt Cò.'),
-          backgroundColor: GameColors.warningRed,
-        ),
-      );
-      return;
-    }
-
-    // 3. Proximity Check: <= 25m radar range
-    if (!spawn.isWithinRadar) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Mục tiêu ở cách ${spawn.distanceToUser?.toStringAsFixed(0)}m. Hãy tiến lại gần trong bán kính 25m!',
-          ),
-          backgroundColor: GameColors.surfaceLight,
-        ),
-      );
-      return;
-    }
-
-    // 4. Open 2D Catch Screen Mini-game
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (ctx) => CatchScreen(spawn: spawn),
-      ),
-    );
+    // Anti-cheat, geofence & radar checks live in catch_launcher.dart
+    tryOpenCatch(context, ref, spawn);
   }
 
   void _showCampusPicker(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: GameColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Chọn Cơ Sở DTU',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Di chuyển camera hoặc dịch chuyển vị trí đến cơ sở:',
-                  style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
-                ),
                 const SizedBox(height: 16),
+                const Text(
+                  'Chọn cơ sở DTU',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Di chuyển camera hoặc dịch chuyển vị trí đến cơ sở:',
+                  style: TextStyle(color: GameColors.textMuted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
                 ...AppConfig.campuses.map((c) {
                   return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: const Icon(Icons.school_rounded, color: GameColors.dtuSecondary),
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: GameColors.primary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.school_rounded,
+                          color: GameColors.primary),
+                    ),
                     title: Text(
                       c.name,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    subtitle: Text(
-                      c.address,
-                      style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.address,
+                          style: const TextStyle(
+                              color: GameColors.textMuted, fontSize: 11.5),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Tần suất: 55% Thường • 28% Hiếm • 14% Rất hiếm • 3% Sử thi',
+                          style: TextStyle(
+                            color: GameColors.primary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                    trailing: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: GameColors.dtuPrimary,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        minimumSize: Size.zero,
+                    trailing: SizedBox(
+                      height: 34,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _switchCampus(c);
+                        },
+                        child: const Text('Bay đến',
+                            style: TextStyle(fontSize: 12)),
                       ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _switchCampus(c);
-                      },
-                      child: const Text('Bay Đến', style: TextStyle(fontSize: 11, color: Colors.white)),
                     ),
                   );
                 }),
@@ -178,36 +168,204 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  LatLngBounds _getCameraBounds(DtuCampus? campus) {
-    if (campus?.id == '03_quang_trung') {
-      return AppConfig.quangTrungBounds;
-    }
-    return AppConfig.hoaKhanhNamBounds;
+  void _showSpawnFrequencySheet(BuildContext context, DtuCampus? campus) {
+    final activeCampus = campus ?? AppConfig.campuses[1]; // default 03 Quang Trung
+    final stats = ref.read(spawnProvider.notifier).getSpawnStats(activeCampus.id);
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: GameColors.primary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.analytics_rounded,
+                          color: GameColors.primary, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Tần suất xuất hiện Cò DTU',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            activeCampus.name,
+                            style: const TextStyle(fontSize: 12, color: GameColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _buildFrequencyRow(
+                  label: 'Cò Trắng / Tân SV (Phổ thông)',
+                  count: stats.commonCount,
+                  percent: stats.commonPercent,
+                  color: GameColors.rarityCommon,
+                ),
+                const SizedBox(height: 8),
+                _buildFrequencyRow(
+                  label: 'Cò Xám / Điểm Danh (Hiếm)',
+                  count: stats.rareCount,
+                  percent: stats.rarePercent,
+                  color: GameColors.rarityRare,
+                ),
+                const SizedBox(height: 8),
+                _buildFrequencyRow(
+                  label: 'Cò Hồng / Chạy Điểm (Rất hiếm)',
+                  count: stats.veryRareCount,
+                  percent: stats.veryRarePercent,
+                  color: GameColors.rarityVeryRare,
+                ),
+                const SizedBox(height: 8),
+                _buildFrequencyRow(
+                  label: 'Cò Vàng Kim / Thi Hộ (Sử thi)',
+                  count: stats.bossCount,
+                  percent: stats.bossPercent,
+                  color: GameColors.rarityBoss,
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: GameColors.cardMuted,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.radar_rounded, size: 18, color: GameColors.primary),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Cơ chế ẩn: Cò chỉ xuất hiện trong bán kính 5m quanh bạn và chỉ được bắt khi tiến lại gần dưới 1m.',
+                          style: TextStyle(fontSize: 11.5, color: GameColors.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await ref.read(spawnProvider.notifier).resetCampusSpawns(activeCampus.id);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('✨ Đã làm mới đợt Cò tại ${activeCampus.shortName}!'),
+                            backgroundColor: GameColors.success,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text('Làm mới đợt Cò ${activeCampus.shortName}'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFrequencyRow({
+    required String label,
+    required int count,
+    required double percent,
+    required Color color,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ],
+            ),
+            Text(
+              '${percent.toStringAsFixed(0)}% ($count con)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: percent / 100.0,
+            backgroundColor: color.withOpacity(0.15),
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+            minHeight: 6,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final locationState = ref.watch(locationProvider);
     final spawnState = ref.watch(spawnProvider);
-    final authState = ref.watch(authProvider);
     final userPos = locationState.currentPosition;
-    final cameraBounds = _getCameraBounds(locationState.currentCampus);
 
-    // Listen for location changes (e.g. from DebugLocationSheet) to smoothly move camera
+    // Chỉ hiển thị các con Cò đã xuất hiện trong bán kính 5m quanh người dùng
+    final nearby = spawnState.spawns
+        .where((s) => s.isVisible)
+        .toList()
+      ..sort((a, b) => (a.distanceToUser ?? double.infinity)
+          .compareTo(b.distanceToUser ?? double.infinity));
+
+    // Listen for location changes to smoothly move camera
     ref.listen<LocationState>(locationProvider, (previous, next) {
       if (previous != null &&
-          previous.currentCampus?.id != next.currentCampus?.id &&
-          next.currentCampus != null) {
-        _switchCampus(next.currentCampus!);
-      } else if (previous != null &&
-          next.isSimulated &&
           previous.currentPosition != next.currentPosition) {
         _mapController.move(next.currentPosition, 18.0);
       }
     });
 
     return Scaffold(
-      backgroundColor: GameColors.background,
       body: Stack(
         children: [
           // 1. FlutterMap with CartoDB Voyager Raster Tiles & Camera Bounds Lock
@@ -216,21 +374,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
             options: MapOptions(
               initialCenter: userPos,
               initialZoom: 18.0,
-              minZoom: 15.0,
+              minZoom: 14.0,
               maxZoom: 19.5,
               cameraConstraint: _isTransitioningCampus
                   ? const CameraConstraint.unconstrained()
                   : CameraConstraint.containCenter(
-                      bounds: cameraBounds,
+                      bounds: AppConfig.daNangBounds,
                     ),
             ),
             children: [
-              // Tile Layer (CartoDB Voyager)
+              // Tile Layer (Google Maps with Esri fallback - ZERO API KEY REQUIRED)
               TileLayer(
                 urlTemplate: AppConfig.mapTileUrlTemplate,
+                fallbackUrl: AppConfig.esriTileUrlTemplate,
                 subdomains: AppConfig.mapSubdomains,
                 userAgentPackageName: 'com.dtu.co_dtu',
-                retinaMode: RetinaMode.isHighDensity(context),
+                maxNativeZoom: 19,
+                maxZoom: 20.0,
               ),
 
               // 2. Geofence Circles: 250m Allowed Radius at all Campus Centers
@@ -240,45 +400,54 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     point: campus.center,
                     radius: campus.radiusMeters,
                     useRadiusInMeter: true,
-                    color: GameColors.dtuPrimary.withOpacity(0.08),
-                    borderColor: GameColors.dtuPrimary.withOpacity(0.4),
+                    color: GameColors.primary.withOpacity(0.06),
+                    borderColor: GameColors.primary.withOpacity(0.35),
                     borderStrokeWidth: 2.0,
                   );
                 }).toList(),
               ),
 
-              // 3. Dynamic Animated 25m Radar Pulse Circle around User
+              // 3. Dynamic Animated Radar Pulse Circles around User
               AnimatedBuilder(
                 animation: _radarPulseController,
                 builder: (context, child) {
                   return CircleLayer(
                     circles: [
-                      // Expanding radar wave
+                      // Expanding radar wave up to 5m visibility zone
                       CircleMarker(
                         point: userPos,
                         radius: _radarRadiusAnimation.value,
                         useRadiusInMeter: true,
                         color: GameColors.radarPulse
-                            .withOpacity(_radarOpacityAnimation.value * 0.3),
+                            .withOpacity(_radarOpacityAnimation.value * 0.25),
                         borderColor: GameColors.radarPulse
                             .withOpacity(_radarOpacityAnimation.value),
                         borderStrokeWidth: 1.5,
                       ),
-                      // Solid 25m maximum radar boundary
+                      // Solid 5m detection boundary (where Cò appear)
                       CircleMarker(
                         point: userPos,
-                        radius: AppConfig.pulseRadarRadiusMeters,
+                        radius: AppConfig.spawnVisibilityRadiusMeters,
                         useRadiusInMeter: true,
-                        color: Colors.transparent,
-                        borderColor: GameColors.radarPulse.withOpacity(0.25),
-                        borderStrokeWidth: 1.0,
+                        color: GameColors.radarPulse.withOpacity(0.04),
+                        borderColor: GameColors.radarPulse.withOpacity(0.4),
+                        borderStrokeWidth: 1.2,
+                      ),
+                      // Inner 1m catch boundary (where Cò can be caught)
+                      CircleMarker(
+                        point: userPos,
+                        radius: AppConfig.maxCatchDistanceMeters,
+                        useRadiusInMeter: true,
+                        color: GameColors.primary.withOpacity(0.12),
+                        borderColor: GameColors.primary.withOpacity(0.85),
+                        borderStrokeWidth: 1.8,
                       ),
                     ],
                   );
                 },
               ),
 
-              // 4. Spawns Markers Layer
+              // 4. Spawns Markers Layer - CHỈ HIỂN THỊ CÒ XUẤT HIỆN TRONG BÁN KÍNH 5M
               MarkerLayer(
                 markers: [
                   // User Avatar Marker
@@ -289,18 +458,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     child: _buildUserAvatarMarker(),
                   ),
 
-                  // Cò Active Spawns Markers
-                  ...spawnState.spawns.map((spawn) {
-                    return Marker(
-                      point: spawn.coordinates,
-                      width: 72,
-                      height: 76,
-                      child: CoMarkerWidget(
-                        spawn: spawn,
-                        onTap: () => _onCoMarkerTapped(spawn),
-                      ),
-                    );
-                  }),
+                  // Cò Active Spawns Markers (ẩn hoàn toàn nếu > 5m)
+                  ...spawnState.spawns
+                      .where((spawn) => spawn.isVisible)
+                      .map((spawn) {
+                        return Marker(
+                          point: spawn.coordinates,
+                          width: 72,
+                          height: 76,
+                          child: CoMarkerWidget(
+                            spawn: spawn,
+                            onTap: () => _onCoMarkerTapped(spawn),
+                          ),
+                        );
+                      }),
                 ],
               ),
             ],
@@ -312,7 +483,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildTopBar(
-                  authState.profile.totalCatches,
                   locationState.currentCampus,
                   locationState.isOutOfCampus,
                 ),
@@ -340,53 +510,59 @@ class _MapScreenState extends ConsumerState<MapScreen>
             ),
           ),
 
-          // 6. Floating Control Buttons (Recenter & Dev Teleport Sheet)
+          // 6. Bottom: floating controls + "Cò gần đây" panel
           Positioned(
-            right: 16,
-            bottom: 24,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                // Quick Switch Campus button
-                FloatingActionButton.small(
-                  heroTag: 'switch_campus',
-                  onPressed: () => _showCampusPicker(context),
-                  backgroundColor: GameColors.surface,
-                  foregroundColor: Colors.white,
-                  tooltip: 'Đổi cơ sở DTU',
-                  child: const Icon(Icons.swap_horiz_rounded),
+                Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleIconButton(
+                        icon: Icons.refresh_rounded,
+                        tooltip: 'Reset & Hồi sinh toàn bộ Cò',
+                        onTap: () async {
+                          await ref.read(spawnProvider.notifier).resetAllSpawns();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('✨ Đã hồi sinh và reset lại toàn bộ các con Cò!'),
+                                backgroundColor: GameColors.success,
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      CircleIconButton(
+                        icon: Icons.tune_rounded,
+                        tooltip: 'Giả lập vị trí khuôn viên DTU',
+                        onTap: () {
+                          showModalBottomSheet(
+                            context: context,
+                            backgroundColor: Colors.transparent,
+                            isScrollControlled: true,
+                            builder: (ctx) => const DebugLocationSheet(),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      CircleIconButton(
+                        icon: Icons.my_location_rounded,
+                        color: GameColors.primary,
+                        tooltip: 'Định vị của bạn',
+                        onTap: () => _mapController.move(userPos, 18.0),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 10),
-
-                // Developer / Tester GPS simulator button
-                FloatingActionButton.small(
-                  heroTag: 'dev_simulator',
-                  onPressed: () {
-                    showModalBottomSheet(
-                      context: context,
-                      backgroundColor: Colors.transparent,
-                      isScrollControlled: true,
-                      builder: (ctx) => const DebugLocationSheet(),
-                    );
-                  },
-                  backgroundColor: GameColors.surface,
-                  foregroundColor: GameColors.dtuSecondary,
-                  tooltip: 'Giả lập vị trí khuôn viên DTU',
-                  child: const Icon(Icons.tune_rounded),
-                ),
-                const SizedBox(height: 10),
-
-                // Center Map on User Position
-                FloatingActionButton(
-                  heroTag: 'recenter_map',
-                  onPressed: () {
-                    _mapController.move(userPos, 18.0);
-                  },
-                  backgroundColor: GameColors.dtuPrimary,
-                  foregroundColor: Colors.white,
-                  tooltip: 'Định vị của bạn',
-                  child: const Icon(Icons.my_location_rounded),
-                ),
+                _buildNearbyPanel(nearby),
               ],
             ),
           ),
@@ -395,177 +571,186 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  Widget _buildTopBar(int catches, DtuCampus? campus, bool isOutOfCampus) {
-    return GestureDetector(
-      onTap: () => _showCampusPicker(context),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: GameColors.surface.withOpacity(0.95),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isOutOfCampus
-                ? GameColors.warningRed.withOpacity(0.5)
-                : Colors.white10,
-          ),
-          boxShadow: const [
-            BoxShadow(
-                color: Colors.black38, blurRadius: 10, offset: Offset(0, 4)),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isOutOfCampus
-                    ? GameColors.warningRed.withOpacity(0.2)
-                    : GameColors.dtuPrimary.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.location_on_rounded,
-                color: isOutOfCampus
-                    ? GameColors.warningRed
-                    : GameColors.dtuPrimary,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          campus != null
-                              ? 'Bắt Cò DTU • ${campus.shortName}'
-                              : 'Bắt Cò DTU',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.keyboard_arrow_down_rounded,
-                          color: Colors.white60, size: 16),
-                    ],
+  Widget _buildTopBar(DtuCampus? campus, bool isOutOfCampus) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _showCampusPicker(context),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: isOutOfCampus
+                        ? GameColors.warningRed.withOpacity(0.5)
+                        : Colors.transparent,
                   ),
-                  Text(
-                    campus != null ? campus.address : 'Nhấn để đổi cơ sở',
-                    style: const TextStyle(color: Colors.white60, fontSize: 11),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: GameColors.dtuSecondary.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: GameColors.dtuSecondary.withOpacity(0.4)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.military_tech_rounded,
-                    color: GameColors.dtuSecondary, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  '$catches',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13,
-                  ),
+                  boxShadow: GameColors.softShadow(0.12),
                 ),
-              ],
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_rounded,
+                      color: isOutOfCampus
+                          ? GameColors.warningRed
+                          : GameColors.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        campus != null
+                            ? 'Khuôn viên DTU • ${campus.shortName}'
+                            : 'Khuôn viên DTU',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          color: GameColors.text,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.keyboard_arrow_down_rounded,
+                        color: GameColors.textMuted, size: 20),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          // Nút Đăng Xuất trên Map
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => _confirmSignOut(context),
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.logout_rounded,
-                color: Colors.white70,
-                size: 16,
-              ),
-            ),
+          const SizedBox(width: 10),
+          CircleIconButton(
+            icon: Icons.swap_horiz_rounded,
+            size: 48,
+            tooltip: 'Đổi cơ sở DTU',
+            onTap: () => _showCampusPicker(context),
           ),
         ],
       ),
-    ),
-  );
-}
+    );
+  }
 
-  void _confirmSignOut(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: GameColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.logout_rounded, color: GameColors.warningRed),
-            SizedBox(width: 8),
-            Text(
-              'Đăng xuất',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
+  Widget _buildNearbyPanel(List<ActiveSpawn> nearby) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: GameColors.softShadow(0.1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Cò gần đây',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
               ),
-            ),
-          ],
-        ),
-        content: const Text(
-          'Bạn có chắc chắn muốn đăng xuất tài khoản sinh viên DTU khỏi ứng dụng?',
-          style: TextStyle(color: Colors.white70, fontSize: 13.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: Colors.white60)),
+              InkWell(
+                onTap: () {
+                  final campus = ref.read(locationProvider).currentCampus;
+                  _showSpawnFrequencySheet(context, campus);
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: GameColors.primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.analytics_outlined, size: 13, color: GameColors.primary),
+                      SizedBox(width: 4),
+                      Text(
+                        'Tần suất: 55/28/14/3%',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: GameColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: GameColors.warningRed,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await ref.read(authProvider.notifier).signOut();
-              if (context.mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-                );
-              }
-            },
-            child: const Text(
-              'Đăng Xuất',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 92,
+            child: nearby.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Chưa có Cò nào xuất hiện trong bán kính 5m.\nHãy đi lại gần các khu vực trong trường!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: GameColors.textMuted, fontSize: 12),
+                    ),
+                  )
+                : ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: nearby.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) {
+                      final s = nearby[i];
+                      return GestureDetector(
+                        onTap: () {
+                          _mapController.move(s.coordinates, 18.5);
+                          if (s.isWithinRadar) _onCoMarkerTapped(s);
+                        },
+                        child: SizedBox(
+                          width: 70,
+                          child: Column(
+                            children: [
+                              CoSpriteTile(
+                                asset: s.coType?.spriteAsset ??
+                                    CoType.spriteAssetFor(s.coTypeId),
+                                rarity: s.coType?.rarity,
+                                size: 66,
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    s.isWithinRadar
+                                        ? Icons.bolt_rounded
+                                        : Icons.near_me_rounded,
+                                    size: 12,
+                                    color: s.isWithinRadar
+                                        ? GameColors.primary
+                                        : GameColors.textMuted,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    s.distanceToUser != null
+                                        ? GeoUtils.formatDistance(
+                                            s.distanceToUser!)
+                                        : '--',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: s.isWithinRadar
+                                          ? GameColors.primary
+                                          : GameColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -585,24 +770,25 @@ class _MapScreenState extends ConsumerState<MapScreen>
           ),
         ),
         Container(
-          width: 26,
-          height: 26,
+          width: 30,
+          height: 30,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: GameColors.dtuPrimary,
+            color: const Color(0xFFFFE6E8),
             border: Border.all(color: Colors.white, width: 2.5),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black45,
+                color: Colors.black26,
                 blurRadius: 6,
                 offset: Offset(0, 2),
               ),
             ],
           ),
-          child: const Icon(
-            Icons.person_rounded,
-            color: Colors.white,
-            size: 16,
+          child: const ClipOval(
+            child: AppMascot(
+              fit: BoxFit.cover,
+              alignment: Alignment(0, -0.85),
+            ),
           ),
         ),
       ],

@@ -10,6 +10,7 @@ import '../../../logic/catch/co_behavior.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
+import '../../widgets/ui_kit.dart';
 import 'widgets/classroom_background.dart';
 
 enum ThrowQuality { nice, great, perfect }
@@ -468,116 +469,136 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     required String title,
     required String message,
   }) {
+    final coType = widget.spawn.coType;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: GameColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Icon(
-                success
-                    ? Icons.check_circle_rounded
-                    : (fled ? Icons.directions_run_rounded : Icons.cancel_rounded),
-                color: success ? GameColors.successGreen : GameColors.warningRed,
-                size: 32,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(22.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  success ? 'Bắt thành công!' : (fled ? 'Cò tẩu thoát!' : 'Thất bại'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: success ? GameColors.primary : GameColors.warningRed,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 22,
                   ),
                 ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                message,
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              if (_lastThrowQuality != null && success) ...[
+                const SizedBox(height: 14),
+
+                // Mascot / Sprite illustration
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: _getQualityColor(_lastThrowQuality!).withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: _getQualityColor(_lastThrowQuality!)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.stars_rounded, color: _getQualityColor(_lastThrowQuality!), size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Cú ném: ${_getQualityLabel(_lastThrowQuality!)} (+${(_lastCatchBonus * 100).toInt()}%)',
-                        style: TextStyle(
-                          color: _getQualityColor(_lastThrowQuality!),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (success) ...[
-                Container(
+                  width: 130,
+                  height: 130,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: GameColors.successGreen.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: GameColors.successGreen.withOpacity(0.4)),
+                    color: GameColors.getRarityTint(coType?.rarity),
+                    shape: BoxShape.circle,
                   ),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.military_tech_rounded,
-                          color: GameColors.dtuSecondary, size: 22),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '+1 Điểm thành tích bắt Cò DTU',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
+                  child: Image.asset(
+                    coType?.spriteAsset ?? 'assets/images/mascot/co_mascot.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(
+                        Icons.flutter_dash,
+                        color: GameColors.primary,
+                        size: 64,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                Text(
+                  coType?.name ?? 'Cò DTU',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    color: GameColors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                RarityChip(rarity: coType?.rarity),
+                const SizedBox(height: 16),
+
+                if (success) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF4DC),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.bolt_rounded, color: GameColors.accent, size: 16),
+                            SizedBox(width: 4),
+                            Text(
+                              '+100 EXP',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFECEE),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.flutter_dash, color: GameColors.primary, size: 16),
+                            SizedBox(width: 4),
+                            Text(
+                              '+50 Cò',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                color: GameColors.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                ],
+
+                if (!success) ...[
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: GameColors.textMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                PrimaryButton(
+                  label: success ? 'Xác nhận' : 'Quay về bản đồ',
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.of(context).pop();
+                  },
                 ),
               ],
-            ],
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                Navigator.of(context).pop();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    success ? GameColors.dtuPrimary : Colors.grey.shade700,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text('Quay Về Bản Đồ'),
             ),
-          ],
+          ),
         );
       },
     );
@@ -660,7 +681,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     final rarityColor = GameColors.getRarityColor(coType?.rarity);
     final size = MediaQuery.of(context).size;
     final topPadding = MediaQuery.of(context).padding.top;
-    final bodyHeight = size.height - kToolbarHeight - topPadding;
+    final bodyHeight = size.height;
     _launcherPos = Offset(size.width / 2, bodyHeight - 72.0);
 
     final ringProgress = _ringController.value;
@@ -668,61 +689,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
     return Scaffold(
       backgroundColor: GameColors.background,
-      appBar: AppBar(
-        backgroundColor: GameColors.surface,
-        elevation: 0,
-        leadingWidth: 95,
-        leading: TextButton.icon(
-          onPressed: _onRetreatPressed,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 14, color: Colors.white70),
-          label: const Text(
-            'Rút lui',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              coType?.name ?? 'Mục Tiêu Cò',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: Colors.white,
-              ),
-            ),
-            Text(
-              coType?.titleVi ?? '',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade400),
-            ),
-          ],
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: rarityColor.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: rarityColor, width: 1.5),
-            ),
-            child: Center(
-              child: Text(
-                GameColors.getRarityLabel(coType?.rarity),
-                style: TextStyle(
-                  color: rarityColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: PopScope(
         canPop: !_isStruggling,
         onPopInvokedWithResult: (didPop, result) {
@@ -792,41 +758,57 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             ),
           ),
 
-          // 3. HUD Info Banner (Top)
+          // 3. Top Status Bar (Mockup #6)
           Positioned(
-            top: 12,
-            left: 16,
-            right: 16,
-            child: IgnorePointer(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: GameColors.surface.withOpacity(0.92),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white12),
-                ),
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _hudItem(
-                      Icons.speed_rounded,
-                      'Tốc độ',
-                      '${(coType?.moveSpeed ?? 1.0).toStringAsFixed(1)}x',
-                      Colors.orangeAccent,
+                    CircleIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      onTap: _onRetreatPressed,
                     ),
-                    _hudItem(
-                      Icons.radar_rounded,
-                      'Tỉ lệ cơ bản',
-                      '${(((coType?.baseCatchRate ?? 0.5) * 100).toInt())}%',
-                      GameColors.dtuAccent,
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: GameColors.softShadow(0.1),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            coType?.name ?? 'Cò DTU',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                              color: GameColors.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'CP ${(100 + widget.spawn.coTypeId.hashCode.abs() % 450)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              color: GameColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          RarityChip(rarity: coType?.rarity, fontSize: 10),
+                        ],
+                      ),
                     ),
-                    _hudItem(
-                      Icons.shield_outlined,
-                      'Cảnh giác',
-                      _isPerching
-                          ? 'Đang đậu'
-                          : (_alertness > 0.6 ? 'Báo động!' : 'Bình thường'),
-                      _alertness > 0.6 ? GameColors.warningRed : GameColors.dtuSecondary,
+                    const Spacer(),
+                    const CircleIconButton(
+                      icon: Icons.volume_up_rounded,
                     ),
                   ],
                 ),
@@ -1133,7 +1115,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
               ),
             ),
 
-          // 5. Normal Bottom Launcher Control Pod (Visual guide)
+          // 5. Normal Bottom Launcher Control Pod (Mockup #6)
           if (!_isStruggling && !_isNetFlying && !_isProcessingCatch)
             Positioned(
               bottom: 24,
@@ -1143,53 +1125,117 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                 child: Column(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                       decoration: BoxDecoration(
-                        color: Colors.black87,
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: GameColors.dtuSecondary.withOpacity(0.4)),
+                        boxShadow: GameColors.softShadow(0.08),
                       ),
                       child: Text(
                         _dragPos != null
                             ? 'Thả tay để PHÓNG LƯỚI!'
-                            : 'Chạm vào Cò hoặc Kéo bất kỳ để BẮN LƯỚI!',
+                            : 'Vuốt hoặc chạm để ném bóng!',
                         style: const TextStyle(
-                          color: GameColors.dtuSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                          color: GameColors.text,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: 95,
-                      height: 95,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            GameColors.dtuSecondary.withOpacity(0.4),
-                            GameColors.dtuPrimary.withOpacity(0.85),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: GameColors.dtuSecondary,
-                          width: 3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: GameColors.dtuSecondary.withOpacity(0.5),
-                            blurRadius: 16,
-                            spreadRadius: 2,
+                    const SizedBox(height: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Left berry button
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: GameColors.softShadow(0.08),
+                            ),
+                            child: const Icon(
+                              Icons.spa_rounded,
+                              color: GameColors.primary,
+                              size: 24,
+                            ),
+                          ),
+
+                          // Center Pokeball / Net Pod
+                          Container(
+                            width: 86,
+                            height: 86,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: GameColors.primary.withValues(alpha: 0.35),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // Top Red half
+                                ClipPath(
+                                  clipper: _TopHalfClipper(),
+                                  child: Container(
+                                    width: 86,
+                                    height: 86,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: GameColors.primaryGradient,
+                                    ),
+                                  ),
+                                ),
+                                // Center black divider line
+                                Container(
+                                  width: 86,
+                                  height: 6,
+                                  color: const Color(0xFF2D3748),
+                                ),
+                                // Center circular button
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white,
+                                    border: Border.all(
+                                      color: const Color(0xFF2D3748),
+                                      width: 4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // Right ball count
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: GameColors.softShadow(0.08),
+                            ),
+                            child: const Text(
+                              'x15',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                                color: GameColors.text,
+                              ),
+                            ),
                           ),
                         ],
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.filter_tilt_shift_rounded,
-                          color: Colors.white,
-                          size: 44,
-                        ),
                       ),
                     ),
                   ],
@@ -1349,3 +1395,14 @@ class _ArenaPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ArenaPainter oldDelegate) => true;
 }
+
+class _TopHalfClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    return Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height / 2));
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+

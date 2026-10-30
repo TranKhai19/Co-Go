@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import '../../core/config/app_config.dart';
 import 'co_type.dart';
 
 class ActiveSpawn {
@@ -24,7 +25,16 @@ class ActiveSpawn {
 
   LatLng get coordinates => LatLng(lat, lng);
 
-  bool get isWithinRadar => (distanceToUser ?? double.infinity) <= 25.0;
+  /// Cò chỉ xuất hiện khi nằm trong bán kính 5m xung quanh người dùng
+  bool get isVisible =>
+      (distanceToUser ?? double.infinity) <= AppConfig.spawnVisibilityRadiusMeters;
+
+  /// Chỉ cho phép bắt khi khoảng cách dưới 1m (< 1.0m)
+  bool get isCatchable =>
+      (distanceToUser ?? double.infinity) < AppConfig.maxCatchDistanceMeters;
+
+  /// Chỉ cho phép tương tác / bắt khi ở trong phạm vi dưới 1m (backward compatibility)
+  bool get isWithinRadar => isCatchable;
 
   ActiveSpawn copyWith({
     String? id,

@@ -72,6 +72,38 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
       spawns: state.spawns.where((s) => s.id != spawnId).toList(),
     );
   }
+
+  /// Reset all storks appearances/spawns back to active
+  Future<void> resetAllSpawns() async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      await _repository.resetSpawns();
+      await loadSpawns();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  /// Reset spawns for a specific campus (e.g. '03_quang_trung')
+  Future<void> resetCampusSpawns(String campusId) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      _repository.resetSpawnsForCampus(campusId);
+      await loadSpawns();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  /// Filter active spawns belonging to a specific campus
+  List<ActiveSpawn> getSpawnsForCampus(String campusId) {
+    return _repository.getSpawnsForCampus(campusId, activeOnly: true);
+  }
+
+  /// Get spawn frequency & rarity distribution stats for a campus
+  SpawnFrequencyStats getSpawnStats([String? campusId]) {
+    return _repository.getSpawnFrequencyStats(campusId);
+  }
 }
 
 final spawnProvider = StateNotifierProvider<SpawnNotifier, SpawnState>((ref) {
@@ -92,4 +124,14 @@ final spawnProvider = StateNotifierProvider<SpawnNotifier, SpawnState>((ref) {
 final nearbySpawnsProvider = Provider<List<ActiveSpawn>>((ref) {
   final spawns = ref.watch(spawnProvider).spawns;
   return spawns.where((s) => s.isWithinRadar).toList();
+});
+
+/// Spawn frequency statistics for the currently selected or nearest campus
+final currentCampusSpawnStatsProvider = Provider<SpawnFrequencyStats>((ref) {
+  final locationState = ref.watch(locationProvider);
+  final repo = ref.watch(spawnRepositoryProvider);
+  final campusId = locationState.currentCampus?.id ?? '03_quang_trung';
+  // Re-evaluate when spawns change
+  ref.watch(spawnProvider);
+  return repo.getSpawnFrequencyStats(campusId);
 });

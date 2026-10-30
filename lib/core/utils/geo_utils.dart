@@ -62,15 +62,28 @@ class GeoUtils {
 
   static bool isWithinAnyDTUCampus(LatLng location) => isWithinDTUCampus(location);
 
-  /// Check if user is close enough to target Cò (<= 25m radar / catch interaction)
-  static bool isWithinRadarRange(LatLng userLocation, LatLng targetLocation) {
+  /// Kiểm tra Cò có nằm trong bán kính xuất hiện 5m xung quanh người dùng hay không
+  static bool isWithinVisibilityRange(LatLng userLocation, LatLng targetLocation) {
     return distanceMeters(userLocation, targetLocation) <=
-        AppConfig.pulseRadarRadiusMeters;
+        AppConfig.spawnVisibilityRadiusMeters;
   }
 
-  /// Format distance into a human-friendly string (e.g., "15 m", "120 m", "1.2 km")
+  /// Kiểm tra người dùng có đủ gần để bắt Cò hay không (khoảng cách dưới 1m)
+  static bool isWithinCatchRange(LatLng userLocation, LatLng targetLocation) {
+    return distanceMeters(userLocation, targetLocation) <
+        AppConfig.maxCatchDistanceMeters;
+  }
+
+  /// Check if user is close enough to target Cò (dưới 1m) - backward compatible
+  static bool isWithinRadarRange(LatLng userLocation, LatLng targetLocation) {
+    return isWithinCatchRange(userLocation, targetLocation);
+  }
+
+  /// Format distance into a human-friendly string (e.g., "0.8 m", "15 m", "1.2 km")
   static String formatDistance(double meters) {
-    if (meters < 1000) {
+    if (meters < 10) {
+      return '${meters.toStringAsFixed(1)} m';
+    } else if (meters < 1000) {
       return '${meters.toStringAsFixed(0)} m';
     }
     return '${(meters / 1000).toStringAsFixed(2)} km';

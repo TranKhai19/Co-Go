@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
 import '../models/active_spawn.dart';
@@ -73,11 +74,11 @@ class CatchRepository {
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 
-    // Allow graceful 60m radius during the catch encounter to account for GPS drift
-    if (distance > 60.0 && !minigameWon) {
+    // Kiểm tra phạm vi bắt dưới 1m xung quanh người dùng
+    if (distance >= AppConfig.maxCatchDistanceMeters && !minigameWon) {
       return CatchResult(
         success: false,
-        message: 'Quá xa! Bạn cách mục tiêu ${distance.toStringAsFixed(1)} mét.',
+        message: 'Quá xa! Bạn chỉ được bắt Cò khi ở dưới 1m (hiện cách ${distance.toStringAsFixed(1)}m).',
       );
     }
 
@@ -93,10 +94,32 @@ class CatchRepository {
       );
     }
 
-    final catchRate = math.min((spawn.coType?.baseCatchRate ?? 0.5) + bonus, 0.98);
+    // Công thức tính P_catch từ Bảng cân bằng thông số (Balancing Sheet):
+    // P_catch = clamp(P_base × M_distance × M_flick, 0.05, 0.95)
+    final pBase = spawn.coType?.baseCatchRate ?? 0.70;
+
+    double mDistance = 1.0;
+    if (distance <= 0.4) {
+      mDistance = 1.1; // Gần
+    } else if (distance <= 0.8) {
+      mDistance = 1.0; // Vừa
+    } else {
+      mDistance = 0.75; // Xa
+    }
+
+    double mFlick = 1.0;
+    if (bonus >= 0.25) {
+      mFlick = 1.2; // Hoàn hảo
+    } else if (bonus >= 0.10) {
+      mFlick = 1.0; // Tốt
+    } else {
+      mFlick = 0.8; // Yếu
+    }
+
+    final pCatch = (pBase * mDistance * mFlick).clamp(0.05, 0.95);
     final randomVal = math.Random().nextDouble();
 
-    if (randomVal <= catchRate) {
+    if (randomVal <= pCatch) {
       return CatchResult(
         success: true,
         message: 'Bắt thành công $coName!',

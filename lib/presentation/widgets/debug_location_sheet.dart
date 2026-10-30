@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/game_colors.dart';
 import '../../logic/providers/location_provider.dart';
+import '../../logic/providers/spawn_provider.dart';
 
 class DebugLocationSheet extends ConsumerStatefulWidget {
   const DebugLocationSheet({super.key});
@@ -13,90 +14,78 @@ class DebugLocationSheet extends ConsumerStatefulWidget {
 }
 
 class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
-  int _selectedCampusIndex = 0; // 0: 03 Quang Trung, 1: 120 Hoàng Minh Thảo
+  int _selectedCampusIndex = 0;
+
+  static const List<Map<String, dynamic>> quangTrungLocations = [
+    {
+      'title': 'Cổng chính 03 Quang Trung',
+      'subtitle': 'Hải Châu, Đà Nẵng (Tâm cơ sở)',
+      'coords': AppConfig.campusQuangTrung,
+      'icon': Icons.door_front_door_rounded,
+    },
+    {
+      'title': 'Hội trường lớn A',
+      'subtitle': 'Tầng 1 - Khu sự kiện văn nghệ',
+      'coords': LatLng(16.07490, 108.22285),
+      'icon': Icons.theater_comedy_rounded,
+    },
+    {
+      'title': 'Khu thực hành Tin học B',
+      'subtitle': 'Tầng 3 - Phòng máy IT',
+      'coords': LatLng(16.07460, 108.22255),
+      'icon': Icons.computer_rounded,
+    },
+    {
+      'title': 'Căn tin & Sân thể thao',
+      'subtitle': 'Phía sau khu B',
+      'coords': LatLng(16.07440, 108.22290),
+      'icon': Icons.fastfood_rounded,
+    },
+    {
+      'title': 'Ngoài cơ sở (300m - Test Vi phạm)',
+      'subtitle': 'Đường Nguyễn Thị Minh Khai',
+      'coords': LatLng(16.07750, 108.22270),
+      'icon': Icons.wrong_location_rounded,
+    },
+  ];
+
+  static const List<Map<String, dynamic>> hoangMinhThaoLocations = [
+    {
+      'title': 'Cổng chính 120 Hoàng Minh Thảo',
+      'subtitle': 'Hòa Khánh Nam (Tâm cơ sở chính)',
+      'coords': AppConfig.campusHoangMinhThao,
+      'icon': Icons.school_rounded,
+    },
+    {
+      'title': 'Khu hiệu bộ & Giảng đường A',
+      'subtitle': 'Tòa nhà trung tâm 120 HMT',
+      'coords': LatLng(16.06030, 108.15195),
+      'icon': Icons.corporate_fare_rounded,
+    },
+    {
+      'title': 'Thư viện số & Nghiên cứu B',
+      'subtitle': 'Tầng 2 Tòa B',
+      'coords': LatLng(16.06000, 108.15165),
+      'icon': Icons.local_library_rounded,
+    },
+    {
+      'title': 'Căn tin sinh viên HMT',
+      'subtitle': 'Khu ẩm thực & nghỉ trưa',
+      'coords': LatLng(16.05980, 108.15200),
+      'icon': Icons.coffee_rounded,
+    },
+    {
+      'title': 'Ngoài cơ sở (310m - Test Vi phạm)',
+      'subtitle': 'Đường Tôn Đức Thắng',
+      'coords': LatLng(16.06300, 108.15180),
+      'icon': Icons.wrong_location_rounded,
+    },
+  ];
 
   @override
   Widget build(BuildContext context) {
     final locationState = ref.watch(locationProvider);
     final locationNotifier = ref.read(locationProvider.notifier);
-
-    final quangTrungLocations = [
-      {
-        'title': 'Cổng chính 03 Quang Trung',
-        'subtitle': 'Gần Cò Tân Sinh Viên (sp-qt-01)',
-        'coords': const LatLng(16.074850, 108.222850),
-        'icon': Icons.door_front_door_rounded,
-      },
-      {
-        'title': 'Sảnh chính & Thang máy Tòa nhà DTU',
-        'subtitle': 'Gần Cò Tân Sinh Viên (sp-qt-02)',
-        'coords': const LatLng(16.074750, 108.222650),
-        'icon': Icons.apartment_rounded,
-      },
-      {
-        'title': 'Căn-tin & Cà phê sinh viên',
-        'subtitle': 'Gần Cò Chạy Điểm (sp-qt-03)',
-        'coords': const LatLng(16.074600, 108.222800),
-        'icon': Icons.restaurant_rounded,
-      },
-      {
-        'title': 'Thư viện số & Khu tự học',
-        'subtitle': 'Gần Cò Chạy Điểm (sp-qt-04)',
-        'coords': const LatLng(16.074900, 108.222550),
-        'icon': Icons.menu_book_rounded,
-      },
-      {
-        'title': 'Phòng Lab / Hội trường thực hành',
-        'subtitle': 'Gần Cò Thi Hộ (sp-qt-05)',
-        'coords': const LatLng(16.074650, 108.222500),
-        'icon': Icons.computer_rounded,
-      },
-      {
-        'title': 'Sân sảnh trung tâm (Boss Arena)',
-        'subtitle': 'Gần Cò Chúa Nợ Môn (Boss sp-qt-07)',
-        'coords': const LatLng(16.074720, 108.222720),
-        'icon': Icons.military_tech_rounded,
-      },
-      {
-        'title': 'Ngoài khuôn viên Quang Trung (350m)',
-        'subtitle': 'Kiểm tra Geofence Warning Banner (>250m)',
-        'coords': const LatLng(16.078000, 108.224000),
-        'icon': Icons.exit_to_app_rounded,
-      },
-    ];
-
-    final hoangMinhThaoLocations = [
-      {
-        'title': 'Cổng chính 120 Hoàng Minh Thảo',
-        'subtitle': 'Gần Cò Tân Sinh Viên (sp-01)',
-        'coords': const LatLng(16.060210, 108.151740),
-        'icon': Icons.door_front_door_rounded,
-      },
-      {
-        'title': 'Nhà xe & Lối vào Căn-tin',
-        'subtitle': 'Gần Cò Chạy Điểm (sp-04)',
-        'coords': const LatLng(16.059810, 108.151350),
-        'icon': Icons.restaurant_rounded,
-      },
-      {
-        'title': 'Giảng đường Khối A & Khối B',
-        'subtitle': 'Gần Cò Thi Hộ (sp-06)',
-        'coords': const LatLng(16.060750, 108.151620),
-        'icon': Icons.school_rounded,
-      },
-      {
-        'title': 'Sân trung tâm (Boss Arena)',
-        'subtitle': 'Gần Cò Chúa Nợ Môn (Boss sp-09)',
-        'coords': const LatLng(16.060280, 108.151820),
-        'icon': Icons.military_tech_rounded,
-      },
-      {
-        'title': 'Ngoài khuôn viên trường (350m)',
-        'subtitle': 'Kiểm tra Geofence Warning Banner (>250m)',
-        'coords': const LatLng(16.06350, 108.15300),
-        'icon': Icons.exit_to_app_rounded,
-      },
-    ];
 
     final activeLocations = _selectedCampusIndex == 0
         ? quangTrungLocations
@@ -108,7 +97,7 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
       ),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       decoration: const BoxDecoration(
-        color: GameColors.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -120,13 +109,13 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
             children: [
               Row(
                 children: const [
-                  Icon(Icons.developer_mode_rounded,
-                      color: GameColors.dtuSecondary, size: 24),
+                  Icon(Icons.tune_rounded,
+                      color: GameColors.primary, size: 24),
                   SizedBox(width: 8),
                   Text(
                     'Bộ Giả Lập Vị Trí (Dev/Tester)',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: GameColors.text,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -135,22 +124,22 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
               ),
               IconButton(
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded, color: Colors.white60),
+                icon: const Icon(Icons.close_rounded, color: GameColors.textMuted),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
+          const SizedBox(height: 4),
+          const Text(
             'Chọn cơ sở bạn đang đứng để bắt Cò hoặc kiểm tra tính năng GPS:',
-            style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
+            style: TextStyle(color: GameColors.textMuted, fontSize: 12.5),
           ),
           const SizedBox(height: 12),
 
           // Campus Switcher Tabs
           Container(
             decoration: BoxDecoration(
-              color: GameColors.background,
-              borderRadius: BorderRadius.circular(12),
+              color: GameColors.cardMuted,
+              borderRadius: BorderRadius.circular(14),
             ),
             padding: const EdgeInsets.all(4),
             child: Row(
@@ -159,22 +148,25 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedCampusIndex = 0),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(
                         color: _selectedCampusIndex == 0
-                            ? GameColors.dtuPrimary
+                            ? Colors.white
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: _selectedCampusIndex == 0
+                            ? GameColors.softShadow(0.08)
+                            : null,
                       ),
                       child: Center(
                         child: Text(
                           '📍 03 Quang Trung',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: _selectedCampusIndex == 0
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                            color: _selectedCampusIndex == 0
+                                ? GameColors.primary
+                                : GameColors.textMuted,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -185,22 +177,25 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedCampusIndex = 1),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(
                         color: _selectedCampusIndex == 1
-                            ? GameColors.dtuPrimary
+                            ? Colors.white
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: _selectedCampusIndex == 1
+                            ? GameColors.softShadow(0.08)
+                            : null,
                       ),
                       child: Center(
                         child: Text(
                           '📍 120 Hoàng Minh Thảo',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: _selectedCampusIndex == 1
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                            color: _selectedCampusIndex == 1
+                                ? GameColors.primary
+                                : GameColors.textMuted,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -210,7 +205,36 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+
+          // Tần suất xuất hiện Cò tại cơ sở đang chọn
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: GameColors.primary.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: GameColors.primary.withOpacity(0.18)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.analytics_rounded, size: 18, color: GameColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _selectedCampusIndex == 0
+                        ? 'Tần suất 03 Quang Trung: 55% Thường (55) • 28% Hiếm (28) • 14% Rất hiếm (14) • 3% Sử thi (3)'
+                        : 'Tần suất 120 HMT: 55% Thường (55) • 28% Hiếm (28) • 14% Rất hiếm (14) • 3% Sử thi (3)',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: GameColors.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
 
           // Hotspots List (Scrollable)
           Flexible(
@@ -228,60 +252,93 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                   margin: const EdgeInsets.only(bottom: 8),
                   child: Material(
                     color: isCurrent
-                        ? GameColors.dtuPrimary.withOpacity(0.2)
-                        : GameColors.surfaceLight.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(12),
+                        ? const Color(0xFFFFECEE)
+                        : GameColors.cardMuted,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       side: BorderSide(
                         color: isCurrent
-                            ? GameColors.dtuPrimary
+                            ? GameColors.primary
                             : Colors.transparent,
+                        width: 1.2,
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                    leading: Icon(
-                      item['icon'] as IconData,
-                      color:
-                          isCurrent ? GameColors.dtuSecondary : Colors.white70,
-                    ),
-                    title: Text(
-                      item['title'] as String,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight:
-                            isCurrent ? FontWeight.bold : FontWeight.w500,
+                          const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                      leading: Icon(
+                        item['icon'] as IconData,
+                        color: isCurrent ? GameColors.primary : GameColors.textMuted,
                       ),
-                    ),
-                    subtitle: Text(
-                      item['subtitle'] as String,
-                      style: TextStyle(
-                        color: isCurrent ? Colors.white70 : Colors.grey.shade400,
-                        fontSize: 11,
+                      title: Text(
+                        item['title'] as String,
+                        style: TextStyle(
+                          color: GameColors.text,
+                          fontSize: 13.5,
+                          fontWeight:
+                              isCurrent ? FontWeight.bold : FontWeight.w600,
+                        ),
                       ),
+                      subtitle: Text(
+                        item['subtitle'] as String,
+                        style: const TextStyle(
+                          color: GameColors.textMuted,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      trailing: isCurrent
+                          ? const Icon(Icons.check_circle_rounded,
+                              color: GameColors.primary, size: 20)
+                          : const Icon(Icons.chevron_right_rounded,
+                              color: GameColors.textHint),
+                      onTap: () {
+                        locationNotifier.simulateLocation(coords);
+                        Navigator.pop(context);
+                      },
                     ),
-                    trailing: isCurrent
-                        ? const Icon(Icons.check_circle_rounded,
-                            color: GameColors.dtuSecondary, size: 20)
-                        : const Icon(Icons.chevron_right_rounded,
-                            color: Colors.white38),
-                    onTap: () {
-                      locationNotifier.simulateLocation(coords);
-                      Navigator.pop(context);
-                    },
                   ),
-                ),
-              );
+                );
               },
             ),
           ),
 
+          const SizedBox(height: 10),
+          // Button Reset toàn bộ Cò
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                await ref.read(spawnProvider.notifier).resetAllSpawns();
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('✨ Đã hồi sinh và reset lại toàn bộ các con Cò trên bản đồ!'),
+                      backgroundColor: GameColors.success,
+                      duration: Duration(seconds: 3),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              label: const Text(
+                'Hồi Sinh & Reset Toàn Bộ Cò',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: GameColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+
           const SizedBox(height: 8),
-          const Divider(color: Colors.white12),
+          const Divider(),
           const SizedBox(height: 8),
 
           // Action Buttons: Mock Location test & Real GPS resume
@@ -305,14 +362,14 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                     'Giả Lập Fake GPS',
                     style: TextStyle(
                       color: GameColors.warningRed,
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: GameColors.warningRed),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
@@ -326,14 +383,12 @@ class _DebugLocationSheetState extends ConsumerState<DebugLocationSheet> {
                   },
                   icon: const Icon(Icons.gps_fixed_rounded, size: 18),
                   label: const Text(
-                    'Dùng GPS Thật (Hiện Tại)',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    'Dùng GPS Thật',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: GameColors.dtuAccent,
-                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),

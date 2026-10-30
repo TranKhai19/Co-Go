@@ -38,12 +38,12 @@ class QrClaimDialog extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: GameColors.dtuSecondary.withOpacity(0.15),
+                color: GameColors.primary.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.qr_code_2_rounded,
-                color: GameColors.dtuSecondary,
+                color: GameColors.primary,
                 size: 36,
               ),
             ),
@@ -52,7 +52,7 @@ class QrClaimDialog extends StatelessWidget {
               reward.title,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Colors.white,
+                color: GameColors.text,
                 fontWeight: FontWeight.bold,
                 fontSize: 17,
               ),
@@ -61,7 +61,7 @@ class QrClaimDialog extends StatelessWidget {
             Text(
               reward.description,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
+              style: const TextStyle(color: GameColors.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 16),
 
@@ -71,13 +71,8 @@ class QrClaimDialog extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
-                  ),
-                ],
+                border: Border.all(color: GameColors.border),
+                boxShadow: GameColors.softShadow(),
               ),
               child: QrImageView(
                 data: qrData,
@@ -94,12 +89,12 @@ class QrClaimDialog extends StatelessWidget {
               decoration: BoxDecoration(
                 color: GameColors.surfaceLight,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: GameColors.border),
               ),
               child: SelectableText(
                 'MÃ: ${reward.voucherCode}',
                 style: const TextStyle(
-                  color: GameColors.dtuSecondary,
+                  color: GameColors.primary,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
                   fontSize: 13,
@@ -111,7 +106,7 @@ class QrClaimDialog extends StatelessWidget {
             Text(
               'Xuất trình mã này cho nhân viên Căn-tin hoặc VP Đoàn để nhận quà.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+              style: const TextStyle(color: GameColors.textMuted, fontSize: 11),
             ),
             const SizedBox(height: 20),
 
@@ -121,11 +116,7 @@ class QrClaimDialog extends StatelessWidget {
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white70,
-                      side: const BorderSide(color: Colors.white24),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     child: const Text('Đóng'),
                   ),
@@ -138,11 +129,7 @@ class QrClaimDialog extends StatelessWidget {
                       Navigator.pop(context);
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: GameColors.dtuPrimary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     child: const Text('Đã Nhận Quà'),
                   ),

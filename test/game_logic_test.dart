@@ -36,15 +36,31 @@ void main() {
       expect(GeoUtils.isWithinDTUCampus(hanBridge), isFalse);
     });
 
-    test('Radar proximity calculation within 25m', () {
+    test('Stealth mechanics: Visibility within 5m, Catch only under 1m', () {
       const userPoint = LatLng(16.06015, 108.15180);
-      // Spawn at Gate (~10m away)
-      const gatePoint = LatLng(16.060210, 108.151740);
-      expect(GeoUtils.isWithinRadarRange(userPoint, gatePoint), isTrue);
 
-      // Spawn far away (~100m)
+      // 1. Point at ~0.44m (Under 1m): Visible & Catchable
+      const closePoint = LatLng(16.060154, 108.15180);
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, closePoint), isTrue);
+      expect(GeoUtils.isWithinCatchRange(userPoint, closePoint), isTrue);
+      expect(GeoUtils.isWithinRadarRange(userPoint, closePoint), isTrue);
+
+      // 2. Point at ~2.5m (Between 1m and 5m): Visible but NOT Catchable
+      const midPoint = LatLng(16.060172, 108.15180); // ~2.4m
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, midPoint), isTrue);
+      expect(GeoUtils.isWithinCatchRange(userPoint, midPoint), isFalse);
+      expect(GeoUtils.isWithinRadarRange(userPoint, midPoint), isFalse);
+
+      // 3. Point at ~10m (Beyond 5m): Hidden (NOT Visible & NOT Catchable)
+      const gatePoint = LatLng(16.060210, 108.151740); // ~9.2m
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, gatePoint), isFalse);
+      expect(GeoUtils.isWithinCatchRange(userPoint, gatePoint), isFalse);
+      expect(GeoUtils.isWithinRadarRange(userPoint, gatePoint), isFalse);
+
+      // 4. Point at ~100m: Far away, strictly hidden
       const farPoint = LatLng(16.06100, 108.15250);
-      expect(GeoUtils.isWithinRadarRange(userPoint, farPoint), isFalse);
+      expect(GeoUtils.isWithinVisibilityRange(userPoint, farPoint), isFalse);
+      expect(GeoUtils.isWithinCatchRange(userPoint, farPoint), isFalse);
     });
 
     test('CameraConstraint and LatLngBounds around Hoa Khanh Nam', () {
@@ -129,26 +145,90 @@ void main() {
   });
 
   group('Spawn Distribution Ratio', () {
-    test('Verify exact spawn percentages: 55% Green, 25% Blue, 15% Red, 5% Purple', () async {
+    test('Verify overall spawn percentages: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
       final repo = SpawnRepository();
       final spawns = await repo.fetchActiveSpawns();
 
-      expect(spawns.length, equals(20));
+      expect(spawns.length, equals(200));
 
-      final greenCount = spawns.where((s) => s.coTypeId == 'co_tan_sinh_vien').length;
-      final blueCount = spawns.where((s) => s.coTypeId == 'co_diem_danh_ho').length;
-      final redCount = spawns.where((s) => s.coTypeId == 'co_thi_ho').length;
-      final purpleCount = spawns.where((s) => s.coTypeId == 'co_chay_diem').length;
+      final greenCount = spawns.where((s) => s.coTypeId == 'co_tan_sinh_vien' || s.coTypeId == 'co_trang').length;
+      final blueCount = spawns.where((s) => s.coTypeId == 'co_diem_danh_ho' || s.coTypeId == 'co_xam').length;
+      final purpleCount = spawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
+      final redCount = spawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
 
-      expect(greenCount, equals(11)); // 11 / 20 = 55%
-      expect(blueCount, equals(5));   // 5 / 20 = 25%
-      expect(redCount, equals(3));    // 3 / 20 = 15%
-      expect(purpleCount, equals(1)); // 1 / 20 = 5%
+      expect(greenCount, equals(110)); // 110 / 200 = 55%
+      expect(blueCount, equals(56));   // 56 / 200 = 28%
+      expect(purpleCount, equals(28)); // 28 / 200 = 14%
+      expect(redCount, equals(6));     // 6 / 200 = 3%
 
       expect(greenCount / spawns.length, closeTo(0.55, 0.001));
-      expect(blueCount / spawns.length, closeTo(0.25, 0.001));
-      expect(redCount / spawns.length, closeTo(0.15, 0.001));
-      expect(purpleCount / spawns.length, closeTo(0.05, 0.001));
+      expect(blueCount / spawns.length, closeTo(0.28, 0.001));
+      expect(purpleCount / spawns.length, closeTo(0.14, 0.001));
+      expect(redCount / spawns.length, closeTo(0.03, 0.001));
+    });
+
+    test('Verify 03 Quang Trung campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+      final repo = SpawnRepository();
+      final qtSpawns = repo.getSpawnsForCampus('03_quang_trung');
+
+      expect(qtSpawns.length, equals(100));
+
+      final green = qtSpawns.where((s) => s.coTypeId == 'co_tan_sinh_vien' || s.coTypeId == 'co_trang').length;
+      final blue = qtSpawns.where((s) => s.coTypeId == 'co_diem_danh_ho' || s.coTypeId == 'co_xam').length;
+      final purple = qtSpawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
+      final red = qtSpawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
+
+      expect(green, equals(55));  // 55 / 100 = 55%
+      expect(blue, equals(28));   // 28 / 100 = 28%
+      expect(purple, equals(14)); // 14 / 100 = 14%
+      expect(red, equals(3));     // 3 / 100 = 3%
+
+      final stats = repo.getSpawnFrequencyStats('03_quang_trung');
+      expect(stats.total, equals(100));
+      expect(stats.commonPercent, closeTo(55.0, 0.01));
+      expect(stats.rarePercent, closeTo(28.0, 0.01));
+      expect(stats.veryRarePercent, closeTo(14.0, 0.01));
+      expect(stats.bossPercent, closeTo(3.0, 0.01));
+    });
+
+    test('Verify 120 Hoang Minh Thao campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+      final repo = SpawnRepository();
+      final hmtSpawns = repo.getSpawnsForCampus('120_hoang_minh_thao');
+
+      expect(hmtSpawns.length, equals(100));
+
+      final green = hmtSpawns.where((s) => s.coTypeId == 'co_tan_sinh_vien' || s.coTypeId == 'co_trang').length;
+      final blue = hmtSpawns.where((s) => s.coTypeId == 'co_diem_danh_ho' || s.coTypeId == 'co_xam').length;
+      final purple = hmtSpawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
+      final red = hmtSpawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
+
+      expect(green, equals(55));  // 55 / 100 = 55%
+      expect(blue, equals(28));   // 28 / 100 = 28%
+      expect(purple, equals(14)); // 14 / 100 = 14%
+      expect(red, equals(3));     // 3 / 100 = 3%
+
+      final stats = repo.getSpawnFrequencyStats('120_hoang_minh_thao');
+      expect(stats.total, equals(100));
+      expect(stats.commonPercent, closeTo(55.0, 0.01));
+      expect(stats.rarePercent, closeTo(28.0, 0.01));
+      expect(stats.veryRarePercent, closeTo(14.0, 0.01));
+      expect(stats.bossPercent, closeTo(3.0, 0.01));
+    });
+
+    test('Verify markSpawnInactive and resetSpawns restores all spawns', () async {
+      final repo = SpawnRepository();
+      var spawns = await repo.fetchActiveSpawns();
+      expect(spawns.length, equals(200));
+
+      // Mark one spawn as caught
+      repo.markSpawnInactive(spawns.first.id);
+      spawns = await repo.fetchActiveSpawns();
+      expect(spawns.length, equals(199));
+
+      // Reset all spawns
+      await repo.resetSpawns();
+      spawns = await repo.fetchActiveSpawns();
+      expect(spawns.length, equals(200));
     });
   });
 
@@ -166,8 +246,8 @@ void main() {
 
       final result = await repo.catchCo(
         spawn: testSpawn,
-        userLat: 16.06020,
-        userLng: 108.15185,
+        userLat: 16.060154, // ~0.44m away, within 1m
+        userLng: 108.15180,
         minigameWon: true,
       );
 
