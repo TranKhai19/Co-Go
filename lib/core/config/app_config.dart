@@ -20,14 +20,16 @@ class DtuCampus {
 }
 
 class AppConfig {
-  // DTU Campus 03 & K7/25 Quang Trung, Hai Chau, Da Nang
-  static const LatLng campusQuangTrung = LatLng(16.07475, 108.22270);
+  // DTU Campus 1: Cụm cơ sở 03 & K7/25 Quang Trung (Cùng 1 cơ sở Hải Châu, Đà Nẵng)
+  static const LatLng campus03QuangTrung = LatLng(16.07475, 108.22270);
   static const LatLng campusK725QuangTrung = LatLng(16.07460, 108.21900);
+  // Tâm cơ sở Quang Trung (Trung điểm giữa khối 03 và khối K7/25 Quang Trung)
+  static const LatLng campusQuangTrung = LatLng(16.07468, 108.22085);
 
-  // DTU Campus 120 Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang
+  // DTU Campus 2: Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng
   static const LatLng campusHoangMinhThao = LatLng(16.06015, 108.15180);
 
-  // Default campus center - 03 Quang Trung (Hai Chau center)
+  // Default campus center - Cơ sở 03 & K7/25 Quang Trung
   static const LatLng campusCenter = campusQuangTrung;
 
   // Camera Bounds around 03 Quang Trung Campus (~800m boundary around center)
@@ -48,36 +50,28 @@ class AppConfig {
     const LatLng(16.10000, 108.26000), // North-East
   );
 
-  // Registered DTU Campuses (Chính xác cho các cơ sở 03, K7/25 Quang Trung và 120 Hoàng Minh Thảo)
+  // Registered DTU Campuses: Đúng 2 cơ sở chính thức của Đại học Duy Tân
   static const List<DtuCampus> campuses = [
     DtuCampus(
-      id: '03_quang_trung',
-      name: 'Cơ sở 03 Quang Trung',
-      shortName: '03 Quang Trung',
-      address: '03 Quang Trung, P. Hải Châu 1, Q. Hải Châu, Đà Nẵng',
+      id: 'quang_trung',
+      name: 'Cơ sở 03 & K7/25 Quang Trung',
+      shortName: 'Quang Trung',
+      address: '03 & K7/25 Quang Trung, P. Hải Châu 1, Q. Hải Châu, Đà Nẵng',
       center: campusQuangTrung,
-      radiusMeters: 180.0,
-    ),
-    DtuCampus(
-      id: 'k7_25_quang_trung',
-      name: 'Cơ sở K7/25 Quang Trung',
-      shortName: 'K7/25 Quang Trung',
-      address: 'K7/25 Quang Trung, P. Thạch Thang, Q. Hải Châu, Đà Nẵng',
-      center: campusK725QuangTrung,
-      radiusMeters: 160.0,
+      radiusMeters: 320.0, // Bán kính 320m bao trọn cả khối 03 và khối K7/25 Quang Trung
     ),
     DtuCampus(
       id: '120_hoang_minh_thao',
       name: 'Cơ sở 120 Hoàng Minh Thảo',
-      shortName: '120 Hoàng Minh Thảo',
+      shortName: 'Hòa Khánh Nam',
       address: '120 Hoàng Minh Thảo, P. Hòa Khánh Nam, Q. Liên Chiểu, Đà Nẵng',
       center: campusHoangMinhThao,
-      radiusMeters: 200.0,
+      radiusMeters: 220.0, // Bao trọn toàn bộ khuôn viên 120 Hoàng Minh Thảo
     ),
   ];
 
   // Geofence & Gameplay rules (in meters)
-  static const double allowedCampusRadiusMeters = 200.0;
+  static const double allowedCampusRadiusMeters = 320.0;
   static const double spawnVisibilityRadiusMeters = 5.0; // Cò chỉ xuất hiện trong bán kính 5m xung quanh người dùng
   static const double maxCatchDistanceMeters = 2.5; // Bán kính bắt nới lên 2.5m để bù trừ sai số GPS thực tế ngoài trời
   static const double pulseRadarRadiusMeters = 5.0; // Bán kính radar quét xuất hiện 5m xung quanh người dùng

@@ -97,10 +97,10 @@ class SpawnRepository {
     return _localSpawns.where((s) => s.isActive).toList();
   }
 
-  /// Filter spawns for a specific campus by ID ('03_quang_trung', 'k7_25_quang_trung' or '120_hoang_minh_thao')
+  /// Filter spawns for a specific campus by ID ('quang_trung' or '120_hoang_minh_thao')
   List<ActiveSpawn> getSpawnsForCampus(String campusId, {bool activeOnly = true}) {
     final spawns = activeOnly ? _localSpawns.where((s) => s.isActive) : _localSpawns;
-    if (campusId == '03_quang_trung' || campusId == 'quang_trung' || campusId == 'k7_25_quang_trung') {
+    if (campusId == 'quang_trung' || campusId == '03_quang_trung' || campusId == 'k7_25_quang_trung') {
       return spawns.where((s) => s.id.startsWith('sp-qt-') || s.lat > 16.07).toList();
     } else {
       return spawns.where((s) => s.id.startsWith('sp-hmt-') || s.id.startsWith('sp-0') || s.lat < 16.07).toList();
@@ -227,19 +227,19 @@ class SpawnRepository {
     );
 
     // =========================================================================
-    // CƠ SỞ 03 QUANG TRUNG (Hải Châu, Đà Nẵng)
+    // CƠ SỞ 03 & K7/25 QUANG TRUNG (Hải Châu, Đà Nẵng - Cùng 1 cơ sở)
     // =========================================================================
     final quangTrungLandmarks = [
-      AppConfig.campusQuangTrung, // Center (16.07475, 108.22270)
+      AppConfig.campus03QuangTrung, // Tòa nhà 03 Quang Trung (16.07475, 108.22270)
+      AppConfig.campusK725QuangTrung, // Khối nhà K7/25 Quang Trung (16.07460, 108.21900)
       const LatLng(16.074850, 108.222850), // Cổng chính 03 Quang Trung
-      const LatLng(16.074750, 108.222650), // Sảnh chính & Thang máy
-      const LatLng(16.074900, 108.222550), // Thư viện số DTU & Không gian Đọc
-      const LatLng(16.074650, 108.222500), // Khu phòng máy IT & Lab Tầng 3
-      const LatLng(16.074550, 108.222950), // Bãi giữ xe sinh viên
-      const LatLng(16.074950, 108.222750), // Cổng phụ đường Nguyễn Du
-      const LatLng(16.074600, 108.222800), // Căn-tin & Cà phê sinh viên
+      const LatLng(16.074750, 108.222650), // Sảnh chính 03 Quang Trung
+      const LatLng(16.074650, 108.219150), // Cổng vào hẻm K7/25 Quang Trung
+      const LatLng(16.074550, 108.218850), // Ban Đào tạo & Khối phòng học K7/25
+      const LatLng(16.074900, 108.222550), // Thư viện số DTU 03 Quang Trung
+      const LatLng(16.074600, 108.222800), // Căn-tin sinh viên Quang Trung
       const LatLng(16.074720, 108.222620), // Hội trường lớn A
-      const LatLng(16.074780, 108.222880), // Giảng đường G301
+      const LatLng(16.074700, 108.220850), // Trục hành lang kết nối Quang Trung
     ];
 
     final quangTrungSpawns = _buildCampusSpawns(
@@ -339,9 +339,9 @@ class SpawnRepository {
       // Distribute radius from 18m out to 230m across concentric bands
       // Band indexing spreads spawns across inner court, middle corridors, outer perimeter
       final bandIndex = step % 8; 
-      final baseRadius = 16.0 + (bandIndex * 18.0); // 16m, 34m, 52m, 70m, 88m, 106m, 124m, 142m
-      final jitter = ((step * 5) % 11) - 5.0; // +/- 5m jitter
-      final radiusMeters = math.min(155.0, math.max(12.0, baseRadius + jitter));
+      final baseRadius = 18.0 + (bandIndex * 28.0); // 18m đến 214m
+      final jitter = ((step * 5) % 15) - 7.0; // +/- 7m jitter
+      final radiusMeters = math.min(240.0, math.max(15.0, baseRadius + jitter));
 
       final dLat = radiusMeters * math.cos(angle) * latPerMeter;
       final dLng = radiusMeters * math.sin(angle) * lngPerMeter;

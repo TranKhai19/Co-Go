@@ -14,33 +14,39 @@ void main() {
   group('Geofence & Location Validation', () {
     test('Campus center is within DTU campus allowed radius', () {
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusCenter), isTrue);
-      expect(GeoUtils.isWithinDTUCampus(AppConfig.campusQuangTrung), isTrue);
+      expect(GeoUtils.isWithinDTUCampus(AppConfig.campus03QuangTrung), isTrue);
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusK725QuangTrung), isTrue);
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusHoangMinhThao), isTrue);
     });
 
-    test('03 & K7/25 Quang Trung coordinates and nearest campus detection', () {
+    test('03 & K7/25 Quang Trung belong to the single unified Quang Trung campus', () {
+      // 1. Vị trí 03 Quang Trung
       const at03QuangTrung = LatLng(16.07475, 108.22270);
       expect(GeoUtils.isWithinDTUCampus(at03QuangTrung), isTrue);
-
       final nearest03 = GeoUtils.getNearestCampus(at03QuangTrung);
-      expect(nearest03.id, equals('03_quang_trung'));
-      expect(nearest03.name, contains('Quang Trung'));
+      expect(nearest03.id, equals('quang_trung'));
+      expect(nearest03.name, contains('03 & K7/25 Quang Trung'));
 
+      // 2. Vị trí K7/25 Quang Trung
       const atK725QuangTrung = LatLng(16.07460, 108.21900);
       expect(GeoUtils.isWithinDTUCampus(atK725QuangTrung), isTrue);
-
       final nearestK725 = GeoUtils.getNearestCampus(atK725QuangTrung);
-      expect(nearestK725.id, equals('k7_25_quang_trung'));
-      expect(nearestK725.name, contains('K7/25'));
+      expect(nearestK725.id, equals('quang_trung'));
+      expect(nearestK725.name, contains('03 & K7/25 Quang Trung'));
+
+      // 3. Vị trí 120 Hoàng Minh Thảo
+      const at120HMT = LatLng(16.06015, 108.15180);
+      expect(GeoUtils.isWithinDTUCampus(at120HMT), isTrue);
+      final nearestHMT = GeoUtils.getNearestCampus(at120HMT);
+      expect(nearestHMT.id, equals('120_hoang_minh_thao'));
     });
 
-    test('Location > 200m away from any campus center fails geofence', () {
-      // 350m northeast of DTU 120 Hoang Minh Thao
-      const outsidePoint = LatLng(16.06350, 108.15300);
+    test('Location outside DTU campus fails geofence', () {
+      // 450m northeast of DTU 120 Hoang Minh Thao
+      const outsidePoint = LatLng(16.06450, 108.15400);
       expect(GeoUtils.isWithinDTUCampus(outsidePoint), isFalse);
 
-      // 1km away from 03 Quang Trung (Cau Song Han)
+      // 1km away from Quang Trung (Cau Song Han)
       const hanBridge = LatLng(16.07200, 108.23100);
       expect(GeoUtils.isWithinDTUCampus(hanBridge), isFalse);
     });
@@ -182,9 +188,9 @@ void main() {
       expect(redCount / spawns.length, closeTo(0.03, 0.001));
     });
 
-    test('Verify 03 Quang Trung campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+    test('Verify 03 & K7/25 Quang Trung campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
       final repo = SpawnRepository();
-      final qtSpawns = repo.getSpawnsForCampus('03_quang_trung');
+      final qtSpawns = repo.getSpawnsForCampus('quang_trung');
 
       expect(qtSpawns.length, equals(100));
 
@@ -198,7 +204,7 @@ void main() {
       expect(purple, equals(14)); // 14 / 100 = 14%
       expect(red, equals(3));     // 3 / 100 = 3%
 
-      final stats = repo.getSpawnFrequencyStats('03_quang_trung');
+      final stats = repo.getSpawnFrequencyStats('quang_trung');
       expect(stats.total, equals(100));
       expect(stats.commonPercent, closeTo(55.0, 0.01));
       expect(stats.rarePercent, closeTo(28.0, 0.01));
