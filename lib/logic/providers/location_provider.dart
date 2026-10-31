@@ -9,6 +9,7 @@ import '../../core/utils/geo_utils.dart';
 class LocationState {
   final LatLng currentPosition;
   final DtuCampus? currentCampus;
+  final bool hasRealGpsFix;
   final bool isMockLocation;
   final bool isOutOfCampus;
   final double distanceToCampusCenter;
@@ -18,6 +19,7 @@ class LocationState {
   const LocationState({
     required this.currentPosition,
     this.currentCampus,
+    this.hasRealGpsFix = false,
     this.isMockLocation = false,
     this.isOutOfCampus = false,
     this.distanceToCampusCenter = 0.0,
@@ -31,6 +33,7 @@ class LocationState {
   LocationState copyWith({
     LatLng? currentPosition,
     DtuCampus? currentCampus,
+    bool? hasRealGpsFix,
     bool? isMockLocation,
     bool? isOutOfCampus,
     double? distanceToCampusCenter,
@@ -40,6 +43,7 @@ class LocationState {
     return LocationState(
       currentPosition: currentPosition ?? this.currentPosition,
       currentCampus: currentCampus ?? this.currentCampus,
+      hasRealGpsFix: hasRealGpsFix ?? this.hasRealGpsFix,
       isMockLocation: isMockLocation ?? this.isMockLocation,
       isOutOfCampus: isOutOfCampus ?? this.isOutOfCampus,
       distanceToCampusCenter:
@@ -57,122 +61,183 @@ class LocationNotifier extends StateNotifier<LocationState> {
       : super(LocationState(
           currentPosition: AppConfig.campusQuangTrung,
           currentCampus: AppConfig.campuses.first,
+          hasRealGpsFix: false,
           isLoading: true,
         )) {
     _initLocation();
   }
 
+  /// Khởi tạo và liên tục theo dõi vị trí GPS từ phần cứng thiết bị (Web & Mobile Native)
   Future<void> _initLocation() async {
     await _positionSubscription?.cancel();
     _positionSubscription = null;
 
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _setCampusFallback('Dịch vụ định vị (GPS) đang tắt.');
-        return;
-      }
+    state = state.copyWith(isLoading: true, errorMessage: null);
 
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          _setCampusFallback('Quyền truy cập vị trí bị từ chối.');
+    try {
+      // 1. Kiểm tra dịch vụ định vị (Chỉ chạy trên Mobile, Web do trình duyệt quản lý)
+      if (!kIsWeb) {
+        bool serviceEnabled = false;
+        try {
+          serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        } catch (e) {
+          debugPrint('[LocationNotifier] Check service error: $e');
+        }
+
+        if (!serviceEnabled) {
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
+          );
           return;
         }
       }
 
-      if (permission == LocationPermission.deniedForever) {
-        _setCampusFallback('Quyền vị trí bị từ chối vĩnh viễn trong Cài đặt.');
+      // 2. Kiểm tra và yêu cầu quyền vị trí (An toàn cho cả Safari Web, Chrome Web & Mobile)
+      LocationPermission permission = LocationPermission.denied;
+      try {
+        permission = await Geolocator.checkPermission();
+      } catch (e) {
+        debugPrint('[LocationNotifier] checkPermission error: $e');
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.unableToDetermine) {
+        try {
+          permission = await Geolocator.requestPermission();
+        } catch (e) {
+          debugPrint('[LocationNotifier] requestPermission error: $e');
+        }
+      }
+
+      if (permission == LocationPermission.denied) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: 'Vui lòng cho phép quyền truy cập vị trí GPS để xác định khuôn viên trường.',
+        );
         return;
       }
 
-      // 1. Try last known position first for instant UI response
-      try {
-        final lastKnown = await Geolocator.getLastKnownPosition();
-        if (lastKnown != null) {
-          debugPrint('[LocationNotifier] Last known position: ${lastKnown.latitude}, ${lastKnown.longitude}');
-          _updatePosition(lastKnown);
-        }
-      } catch (e) {
-        debugPrint('[LocationNotifier] Last known position not available: $e');
+      if (permission == LocationPermission.deniedForever) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt trình duyệt/thiết bị.',
+        );
+        return;
       }
 
-      // 2. Start continuous position stream with platform-optimal settings
+      // 3. Cấu hình LocationSettings tối ưu cho từng nền tảng
       late LocationSettings locationSettings;
-      if (defaultTargetPlatform == TargetPlatform.iOS ||
+      if (kIsWeb) {
+        // Trên Web: Tuyệt đối không dùng AppleSettings (gây crash trên Safari iOS)
+        locationSettings = const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 1, // Nhận cập nhật chuyển động mỗi 1m
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS) {
         locationSettings = AppleSettings(
           accuracy: LocationAccuracy.best,
           activityType: ActivityType.fitness,
-          distanceFilter: 2,
+          distanceFilter: 1,
           pauseLocationUpdatesAutomatically: false,
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
+        locationSettings = AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 1,
+          intervalDuration: const Duration(seconds: 1),
         );
       } else {
         locationSettings = const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 2,
+          distanceFilter: 1,
         );
       }
 
+      // 4. Lấy vị trí đã biết gần nhất để hiển thị ngay lập tức (Chỉ Mobile Native)
+      if (!kIsWeb) {
+        try {
+          final lastKnown = await Geolocator.getLastKnownPosition();
+          if (lastKnown != null) {
+            debugPrint('[LocationNotifier] Last known GPS: ${lastKnown.latitude}, ${lastKnown.longitude}');
+            _updatePosition(lastKnown, isRealFix: true);
+          }
+        } catch (e) {
+          debugPrint('[LocationNotifier] Last known position not available: $e');
+        }
+      }
+
+      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ thiết bị điện thoại
       _positionSubscription = Geolocator.getPositionStream(
         locationSettings: locationSettings,
       ).listen(
         (pos) {
-          debugPrint('[LocationNotifier] GPS stream updated: ${pos.latitude}, ${pos.longitude}');
-          _updatePosition(pos);
+          debugPrint('[LocationNotifier] Realtime GPS Stream: ${pos.latitude}, ${pos.longitude}');
+          _updatePosition(pos, isRealFix: true);
         },
         onError: (err) {
-          debugPrint('[LocationNotifier] Stream error: $err');
+          debugPrint('[LocationNotifier] GPS Stream error: $err');
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: 'Lỗi nhận tín hiệu GPS: $err',
+          );
         },
       );
 
-      // 3. Request fresh position with fast timeout fallback
+      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix)
       try {
         final currentPos = await Geolocator.getCurrentPosition(
           locationSettings: locationSettings,
-        ).timeout(const Duration(seconds: 4));
-        debugPrint('[LocationNotifier] Fresh GPS fix: ${currentPos.latitude}, ${currentPos.longitude}');
-        _updatePosition(currentPos);
+        ).timeout(const Duration(seconds: 5));
+        debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
+        _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
-        debugPrint('[LocationNotifier] High-accuracy timeout: $e. Trying fast fix...');
+        debugPrint('[LocationNotifier] High-accuracy timeout: $e. Đang thử chế độ Low-accuracy...');
         try {
           final fastPos = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.low,
-            ),
-          ).timeout(const Duration(seconds: 3));
-          debugPrint('[LocationNotifier] Fast GPS fix: ${fastPos.latitude}, ${fastPos.longitude}');
-          _updatePosition(fastPos);
+            locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
+          ).timeout(const Duration(seconds: 4));
+          _updatePosition(fastPos, isRealFix: true);
         } catch (e2) {
-          debugPrint('[LocationNotifier] Fast GPS failed: $e2');
-          if (state.isLoading) {
-            _setCampusFallback('Đang dò tín hiệu GPS...');
+          debugPrint('[LocationNotifier] Low-accuracy also timed out: $e2');
+          // Không đè vị trí cũ nếu đã có fix, chỉ báo đang chờ
+          if (!state.hasRealGpsFix) {
+            state = state.copyWith(
+              isLoading: false,
+              errorMessage: 'Đang chờ nhận tín hiệu vệ tinh GPS từ điện thoại...',
+            );
           }
         }
       }
     } catch (e) {
       debugPrint('[LocationNotifier] Error initializing GPS: $e');
-      _setCampusFallback('Không thể kết nối GPS.');
+      if (!state.hasRealGpsFix) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: 'Không thể kết nối GPS: $e',
+        );
+      }
     }
   }
 
-  void _updatePosition(Position pos) {
+  /// Cập nhật tọa độ thực tế nhận được từ phần cứng thiết bị
+  void _updatePosition(Position pos, {required bool isRealFix}) {
     final latLng = LatLng(pos.latitude, pos.longitude);
     final nearestCampus = GeoUtils.getNearestCampus(latLng);
     final distToCenter = GeoUtils.distanceMeters(latLng, nearestCampus.center);
     final outOfCampus = distToCenter > nearestCampus.radiusMeters;
 
     debugPrint(
-        '[LocationNotifier] Pos updated: $latLng -> Campus: ${nearestCampus.name} (${distToCenter.toStringAsFixed(1)}m)');
+        '[LocationNotifier] REAL GPS: $latLng -> ${nearestCampus.name} (${distToCenter.toStringAsFixed(1)}m, outOfCampus: $outOfCampus)');
 
-    // In debug mode / simulator, CoreLocation automatically marks coordinates as mocked.
-    // Only enforce pos.isMocked in Release Mode.
+    // Chỉ kiểm tra mock location ở môi trường Release trên điện thoại thật
     final bool isMock = kReleaseMode ? pos.isMocked : false;
 
     state = state.copyWith(
       currentPosition: latLng,
       currentCampus: nearestCampus,
+      hasRealGpsFix: isRealFix,
       isMockLocation: isMock,
       isOutOfCampus: outOfCampus,
       distanceToCampusCenter: distToCenter,
@@ -181,24 +246,15 @@ class LocationNotifier extends StateNotifier<LocationState> {
     );
   }
 
-  void _setCampusFallback(String reason) {
-    // Default fallback to 03 Quang Trung
-    final fallbackCampus = state.currentCampus ?? AppConfig.campuses.first;
-    state = state.copyWith(
-      currentPosition: state.currentPosition,
-      currentCampus: fallbackCampus,
-      isMockLocation: false,
-      isOutOfCampus: false,
-      distanceToCampusCenter: 0.0,
-      isLoading: false,
-      errorMessage: '$reason (${fallbackCampus.name})',
-    );
+  /// Bắt buộc làm mới vị trí GPS ngay lập tức (khi người dùng bấm nút Định vị)
+  Future<void> refreshLocation() async {
+    await _initLocation();
   }
 
   bool _isPaused = false;
   bool get isTrackingPaused => _isPaused;
 
-  /// Tạm dừng stream GPS để tiết kiệm pin khi người dùng rời màn hình bản đồ hoặc app xuống background
+  /// Tạm dừng stream GPS để tiết kiệm pin khi rời màn hình bản đồ
   void pauseLocation() {
     if (_isPaused) return;
     _positionSubscription?.cancel();
@@ -207,7 +263,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
     debugPrint('[LocationNotifier] GPS stream paused to conserve battery.');
   }
 
-  /// Tiếp tục cập nhật vị trí khi quay lại màn hình bản đồ hoặc foreground
+  /// Tiếp tục cập nhật vị trí khi quay lại màn hình bản đồ
   void resumeLocation() {
     if (!_isPaused) return;
     _isPaused = false;

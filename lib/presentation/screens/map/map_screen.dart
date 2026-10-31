@@ -325,28 +325,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
       ..sort((a, b) => (a.distanceToUser ?? double.infinity)
           .compareTo(b.distanceToUser ?? double.infinity));
 
-    // Listen for location changes to smoothly move camera
+    // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên
     ref.listen<LocationState>(locationProvider, (previous, next) {
-      if (previous != null &&
-          previous.currentPosition != next.currentPosition) {
-        _mapController.move(next.currentPosition, 18.0);
+      if (previous == null || previous.currentPosition != next.currentPosition) {
+        _mapController.move(next.currentPosition, _mapController.camera.zoom);
       }
     });
 
     return Scaffold(
       body: Stack(
         children: [
-          // 1. FlutterMap with CartoDB Voyager Raster Tiles & Camera Bounds Lock
+          // 1. FlutterMap: Tự do bám theo GPS thực tế của người dùng ở bất cứ đâu (Không lock bounds)
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
               initialCenter: userPos,
               initialZoom: 18.0,
-              minZoom: 14.0,
+              minZoom: 4.0,
               maxZoom: 19.5,
-              cameraConstraint: CameraConstraint.containCenter(
-                bounds: AppConfig.daNangBounds,
-              ),
             ),
             children: [
               // Tile Layer (Google Maps with Esri fallback - ZERO API KEY REQUIRED)
@@ -453,7 +449,34 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   locationState.isOutOfCampus,
                 ),
 
-                // Geofence Out-of-Campus Banner (>250m)
+                // Thông báo trạng thái GPS nếu đang chờ hoặc bị lỗi quyền
+                if (locationState.errorMessage != null && !locationState.hasRealGpsFix)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: GameColors.warning.withOpacity(0.95),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_searching_rounded, color: Colors.white, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            locationState.errorMessage!,
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref.read(locationProvider.notifier).refreshLocation(),
+                          child: const Text('Thử lại', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Geofence Out-of-Campus Banner
                 if (locationState.isOutOfCampus)
                   GeofenceWarningBanner(
                     distanceMeters: locationState.distanceToCampusCenter,
@@ -478,10 +501,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 Padding(
                   padding: const EdgeInsets.only(right: 16, bottom: 12),
                   child: CircleIconButton(
-                    icon: Icons.my_location_rounded,
-                    color: GameColors.primary,
+                    icon: locationState.isLoading
+                        ? Icons.sync_rounded
+                        : Icons.my_location_rounded,
+                    color: locationState.hasRealGpsFix
+                        ? GameColors.primary
+                        : GameColors.warning,
                     tooltip: 'Định vị của bạn',
-                    onTap: () => _mapController.move(userPos, 18.0),
+                    onTap: () {
+                      ref.read(locationProvider.notifier).refreshLocation();
+                      _mapController.move(userPos, 18.0);
+                    },
                   ),
                 ),
                 _buildNearbyPanel(nearby),
