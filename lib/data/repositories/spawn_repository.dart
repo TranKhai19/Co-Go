@@ -97,10 +97,10 @@ class SpawnRepository {
     return _localSpawns.where((s) => s.isActive).toList();
   }
 
-  /// Filter spawns for a specific campus by ID ('03_quang_trung' or '120_hoang_minh_thao')
+  /// Filter spawns for a specific campus by ID ('03_quang_trung', 'k7_25_quang_trung' or '120_hoang_minh_thao')
   List<ActiveSpawn> getSpawnsForCampus(String campusId, {bool activeOnly = true}) {
     final spawns = activeOnly ? _localSpawns.where((s) => s.isActive) : _localSpawns;
-    if (campusId == '03_quang_trung' || campusId == 'quang_trung') {
+    if (campusId == '03_quang_trung' || campusId == 'quang_trung' || campusId == 'k7_25_quang_trung') {
       return spawns.where((s) => s.id.startsWith('sp-qt-') || s.lat > 16.07).toList();
     } else {
       return spawns.where((s) => s.id.startsWith('sp-hmt-') || s.id.startsWith('sp-0') || s.lat < 16.07).toList();
@@ -339,9 +339,9 @@ class SpawnRepository {
       // Distribute radius from 18m out to 230m across concentric bands
       // Band indexing spreads spawns across inner court, middle corridors, outer perimeter
       final bandIndex = step % 8; 
-      final baseRadius = 18.0 + (bandIndex * 26.5); // 18m, 44.5m, 71m, 97.5m, 124m, 150.5m, 177m, 203.5m
-      final jitter = ((step * 7) % 15) - 7.0; // +/- 7m jitter
-      final radiusMeters = math.min(235.0, math.max(15.0, baseRadius + jitter));
+      final baseRadius = 16.0 + (bandIndex * 18.0); // 16m, 34m, 52m, 70m, 88m, 106m, 124m, 142m
+      final jitter = ((step * 5) % 11) - 5.0; // +/- 5m jitter
+      final radiusMeters = math.min(155.0, math.max(12.0, baseRadius + jitter));
 
       final dLat = radiusMeters * math.cos(angle) * latPerMeter;
       final dLng = radiusMeters * math.sin(angle) * lngPerMeter;

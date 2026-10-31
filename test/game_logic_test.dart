@@ -12,21 +12,30 @@ import 'package:co_dtu/logic/catch/co_behavior.dart';
 
 void main() {
   group('Geofence & Location Validation', () {
-    test('Campus center is within DTU campus 250m radius', () {
+    test('Campus center is within DTU campus allowed radius', () {
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusCenter), isTrue);
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusQuangTrung), isTrue);
+      expect(GeoUtils.isWithinDTUCampus(AppConfig.campusK725QuangTrung), isTrue);
+      expect(GeoUtils.isWithinDTUCampus(AppConfig.campusHoangMinhThao), isTrue);
     });
 
-    test('03 Quang Trung coordinates and nearest campus detection', () {
+    test('03 & K7/25 Quang Trung coordinates and nearest campus detection', () {
       const at03QuangTrung = LatLng(16.07475, 108.22270);
       expect(GeoUtils.isWithinDTUCampus(at03QuangTrung), isTrue);
 
-      final nearest = GeoUtils.getNearestCampus(at03QuangTrung);
-      expect(nearest.id, equals('03_quang_trung'));
-      expect(nearest.name, contains('Quang Trung'));
+      final nearest03 = GeoUtils.getNearestCampus(at03QuangTrung);
+      expect(nearest03.id, equals('03_quang_trung'));
+      expect(nearest03.name, contains('Quang Trung'));
+
+      const atK725QuangTrung = LatLng(16.07460, 108.21900);
+      expect(GeoUtils.isWithinDTUCampus(atK725QuangTrung), isTrue);
+
+      final nearestK725 = GeoUtils.getNearestCampus(atK725QuangTrung);
+      expect(nearestK725.id, equals('k7_25_quang_trung'));
+      expect(nearestK725.name, contains('K7/25'));
     });
 
-    test('Location > 250m away from any campus center fails geofence', () {
+    test('Location > 200m away from any campus center fails geofence', () {
       // 350m northeast of DTU 120 Hoang Minh Thao
       const outsidePoint = LatLng(16.06350, 108.15300);
       expect(GeoUtils.isWithinDTUCampus(outsidePoint), isFalse);
