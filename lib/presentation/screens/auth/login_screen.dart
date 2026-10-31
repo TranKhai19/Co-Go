@@ -103,10 +103,16 @@ class _LoginScreenState extends State<LoginScreen>
         throw Exception('Chưa kết nối Supabase server.');
       }
 
+      final redirectUrl = kIsWeb
+          ? '${Uri.base.origin}/'
+          : 'cogo://login-callback';
+
       await supabase.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? null : 'cogo://login-callback',
-        authScreenLaunchMode: LaunchMode.externalApplication,
+        redirectTo: redirectUrl,
+        authScreenLaunchMode: kIsWeb
+            ? LaunchMode.platformDefault
+            : LaunchMode.externalApplication,
         queryParams: {
           'prompt': 'select_account',
         },
