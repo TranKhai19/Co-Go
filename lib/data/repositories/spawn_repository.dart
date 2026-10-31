@@ -52,7 +52,7 @@ class SpawnRepository {
 
         if (list.isNotEmpty) {
           // Check if Supabase contains spawns for both campuses
-          // 03 Quang Trung is ~16.07475, 120 Hoang Minh Thao is ~16.06015
+          // 03 Quang Trung is ~16.07462, 120 Hoang Minh Thao is ~16.04929
           final hasQuangTrung = list.any((s) => s.lat > 16.07);
           final hasHoangMinhThao = list.any((s) => s.lat < 16.07);
 
@@ -227,24 +227,24 @@ class SpawnRepository {
     );
 
     // =========================================================================
-    // CƠ SỞ 03 & K7/25 QUANG TRUNG (Hải Châu, Đà Nẵng - Cùng 1 cơ sở)
+    // =========================================================================
+    // CƠ SỞ 03 & K7/25 QUANG TRUNG (Hải Châu, Đà Nẵng - Cùng 1 khuôn viên)
     // =========================================================================
     final quangTrungLandmarks = [
-      AppConfig.campus03QuangTrung, // Tòa nhà 03 Quang Trung (16.07475, 108.22270)
-      AppConfig.campusK725QuangTrung, // Khối nhà K7/25 Quang Trung (16.07460, 108.21900)
-      const LatLng(16.074850, 108.222850), // Cổng chính 03 Quang Trung
-      const LatLng(16.074750, 108.222650), // Sảnh chính 03 Quang Trung
-      const LatLng(16.074650, 108.219150), // Cổng vào hẻm K7/25 Quang Trung
-      const LatLng(16.074550, 108.218850), // Ban Đào tạo & Khối phòng học K7/25
-      const LatLng(16.074900, 108.222550), // Thư viện số DTU 03 Quang Trung
-      const LatLng(16.074600, 108.222800), // Căn-tin sinh viên Quang Trung
-      const LatLng(16.074720, 108.222620), // Hội trường lớn A
-      const LatLng(16.074700, 108.220850), // Trục hành lang kết nối Quang Trung
+      AppConfig.campus03QuangTrung, // Tòa nhà 03 Quang Trung (16.07478, 108.22285)
+      AppConfig.campusK725QuangTrung, // Khối nhà K7/25 Quang Trung (16.07452, 108.22295)
+      const LatLng(16.074700, 108.222800), // Sảnh chính 03 Quang Trung
+      const LatLng(16.074600, 108.223000), // Cổng vào Kiệt 7 Quang Trung
+      const LatLng(16.074450, 108.222850), // Ban Đào tạo & Khối phòng học K7/25
+      const LatLng(16.074720, 108.222680), // Thư viện số DTU Quang Trung
+      const LatLng(16.074550, 108.222650), // Căn-tin sinh viên Quang Trung
+      const LatLng(16.074620, 108.222720), // Sân trường & Khu tự học
     ];
 
     final quangTrungSpawns = _buildCampusSpawns(
       prefix: 'sp-qt',
       center: AppConfig.campusQuangTrung,
+      maxRadiusMeters: 55.0, // Cò chỉ xuất hiện trong phạm vi 55m (nằm gọn trong geofence 65m)
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -257,21 +257,20 @@ class SpawnRepository {
     // CƠ SỞ 120 HOÀNG MINH THẢO (Hòa Khánh Nam, Liên Chiểu, Đà Nẵng)
     // =========================================================================
     final hoangMinhThaoLandmarks = [
-      AppConfig.campusHoangMinhThao, // Center (16.06015, 108.15180)
-      const LatLng(16.060210, 108.151740), // Cổng chính 120 HMT
-      const LatLng(16.060350, 108.151910), // Sảnh Tòa F
-      const LatLng(16.059810, 108.151350), // Căn-tin sinh viên
-      const LatLng(16.060750, 108.151620), // Giảng đường Khối B
-      const LatLng(16.060520, 108.152050), // Giảng đường Khối A
-      const LatLng(16.060180, 108.152210), // Thư viện Tòa F
-      const LatLng(16.059720, 108.152450), // Sân bóng / GDTC
-      const LatLng(16.060280, 108.151820), // Sân trung tâm
-      const LatLng(16.060410, 108.151680), // Vườn tượng & Sân cờ
+      AppConfig.campusHoangMinhThao, // Center (16.04929, 108.16010)
+      const LatLng(16.049600, 108.160100), // Cổng chính 120 HMT
+      const LatLng(16.049380, 108.160200), // Sảnh chính giảng đường
+      const LatLng(16.049180, 108.160050), // Sân trung tâm trường
+      const LatLng(16.049100, 108.160220), // Phòng thực hành & Phòng lab
+      const LatLng(16.049420, 108.159920), // Thư viện cơ sở Hòa Khánh Nam
+      const LatLng(16.049050, 108.159920), // Căn-tin sinh viên
+      const LatLng(16.048950, 108.160180), // Khu thể thao sinh viên
     ];
 
     final hoangMinhThaoSpawns = _buildCampusSpawns(
       prefix: 'sp-hmt',
       center: AppConfig.campusHoangMinhThao,
+      maxRadiusMeters: 70.0, // Cò chỉ xuất hiện trong phạm vi 70m (nằm gọn trong geofence 80m)
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -288,17 +287,10 @@ class SpawnRepository {
   /// - 28 Rare (28%)
   /// - 14 Very Rare (14%)
   /// - 3 Boss / Sử thi (3%)
-  ///
-  /// Natural campus distribution:
-  /// - Spawns are spaced comfortably across campus zones (15m - 230m).
-  /// - At the center start point: exactly 1 catchable stork (<= 2.0m) and 1 nearby visible stork (~3.8m).
-  /// - Exactly 1 stork per landmark.
-  /// - Remaining ~88 storks are dispersed across walking corridors, courtyards, and campus rings
-  ///   using a phyllotaxis / golden-angle distribution (step * 137.5 deg) with a min distance separation
-  ///   of 15m - 30m, avoiding dense clustering or overlapping markers.
   static List<ActiveSpawn> _buildCampusSpawns({
     required String prefix,
     required LatLng center,
+    required double maxRadiusMeters,
     required DateTime expireTime,
     required CoType coCommon,
     required CoType coRare,
@@ -314,34 +306,27 @@ class SpawnRepository {
 
     // 1. Starting spot around center:
     // Only 2 storks here (1 directly catchable at 1.2m, 1 visible in fog-of-war at 3.8m).
-    // This avoids crowding the screen when player opens the app!
     points.add(LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter)); // ~1.2m (Catchable)
     points.add(LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter)); // ~3.8m (Visible in 5m radius)
 
     // 2. Exactly 1 spawn at each major landmark (spaced out across the campus facilities)
-    // Landmarks are distributed across buildings, cafeterias, libraries, parking, etc.
     for (int i = 0; i < landmarks.length; i++) {
       final lm = landmarks[i];
-      // Offset slightly (1.5m) so it's not strictly on the geometric coordinate
-      final offsetAngle = (i * 36.0) * (math.pi / 180.0);
+      final offsetAngle = (i * 45.0) * (math.pi / 180.0);
       final dLat = 1.5 * math.cos(offsetAngle) * latPerMeter;
       final dLng = 1.5 * math.sin(offsetAngle) * lngPerMeter;
       points.add(LatLng(lm.latitude + dLat, lm.longitude + dLng));
     }
 
-    // 3. Disperse remaining storks (~88 storks) evenly throughout the campus geofence (15m to 235m)
-    // Using a golden-angle spiral (137.5077 degrees) ensuring points are separated and do not cluster.
+    // 3. Disperse remaining storks evenly throughout the campus geofence
+    // Using a golden-angle spiral (137.5077 degrees) ensuring points stay strictly within maxRadiusMeters
     int step = 0;
     while (points.length < 100) {
-      // Golden angle rotation
       final angle = (step * 137.5077) * (math.pi / 180.0);
-
-      // Distribute radius from 18m out to 230m across concentric bands
-      // Band indexing spreads spawns across inner court, middle corridors, outer perimeter
-      final bandIndex = step % 8; 
-      final baseRadius = 18.0 + (bandIndex * 28.0); // 18m đến 214m
-      final jitter = ((step * 5) % 15) - 7.0; // +/- 7m jitter
-      final radiusMeters = math.min(240.0, math.max(15.0, baseRadius + jitter));
+      final bandIndex = step % 8;
+      final baseRadius = 6.0 + (bandIndex * ((maxRadiusMeters - 8.0) / 7.0));
+      final jitter = ((step * 5) % 7) - 3.0; // +/- 3m jitter
+      final radiusMeters = math.min(maxRadiusMeters, math.max(5.0, baseRadius + jitter));
 
       final dLat = radiusMeters * math.cos(angle) * latPerMeter;
       final dLng = radiusMeters * math.sin(angle) * lngPerMeter;

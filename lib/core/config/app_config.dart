@@ -20,28 +20,29 @@ class DtuCampus {
 }
 
 class AppConfig {
-  // DTU Campus 1: Cụm cơ sở 03 & K7/25 Quang Trung (Cùng 1 cơ sở Hải Châu, Đà Nẵng)
-  static const LatLng campus03QuangTrung = LatLng(16.07475, 108.22270);
-  static const LatLng campusK725QuangTrung = LatLng(16.07460, 108.21900);
-  // Tâm cơ sở Quang Trung (Trung điểm giữa khối 03 và khối K7/25 Quang Trung)
-  static const LatLng campusQuangTrung = LatLng(16.07468, 108.22085);
+  // DTU Campus 1: Cụm cơ sở 03 & K7/25 Quang Trung (Cùng 1 khuôn viên tại P. Hải Châu 1, Q. Hải Châu, Đà Nẵng)
+  static const LatLng campus03QuangTrung = LatLng(16.07478, 108.22285);
+  static const LatLng campusK725QuangTrung = LatLng(16.07452, 108.22295);
+  // Tâm cơ sở Quang Trung (Khối nhà 03 & hẻm K7/25 ngay bên cạnh)
+  static const LatLng campusQuangTrung = LatLng(16.07462, 108.22285);
 
   // DTU Campus 2: Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng
-  static const LatLng campusHoangMinhThao = LatLng(16.06015, 108.15180);
+  // Tọa độ chuẩn theo Google Maps: https://maps.app.goo.gl/rY5BSLjSmfca1WhA6
+  static const LatLng campusHoangMinhThao = LatLng(16.04929, 108.16010);
 
   // Default campus center - Cơ sở 03 & K7/25 Quang Trung
   static const LatLng campusCenter = campusQuangTrung;
 
-  // Camera Bounds around 03 Quang Trung Campus (~800m boundary around center)
+  // Camera Bounds around Quang Trung Campus
   static final LatLngBounds quangTrungBounds = LatLngBounds(
-    const LatLng(16.06650, 108.21400), // South-West
-    const LatLng(16.08250, 108.23100), // North-East
+    const LatLng(16.07100, 108.21900), // South-West
+    const LatLng(16.07800, 108.22650), // North-East
   );
 
-  // Camera Bounds around Hoa Khanh Nam Campus (~800m boundary around center)
+  // Camera Bounds around 120 Hoang Minh Thao Campus
   static final LatLngBounds hoaKhanhNamBounds = LatLngBounds(
-    const LatLng(16.05200, 108.14300), // South-West
-    const LatLng(16.06800, 108.16050), // North-East
+    const LatLng(16.04550, 108.15600), // South-West
+    const LatLng(16.05300, 108.16400), // North-East
   );
 
   // Camera Bounds covering both DTU Campuses across Da Nang city
@@ -51,6 +52,7 @@ class AppConfig {
   );
 
   // Registered DTU Campuses: Đúng 2 cơ sở chính thức của Đại học Duy Tân
+  // Bán kính được tinh chỉnh gọn gàng, vừa khít khuôn viên trường để kiểm soát chính xác sinh viên có ở trong trường hay không.
   static const List<DtuCampus> campuses = [
     DtuCampus(
       id: 'quang_trung',
@@ -58,7 +60,7 @@ class AppConfig {
       shortName: 'Quang Trung',
       address: '03 & K7/25 Quang Trung, P. Hải Châu 1, Q. Hải Châu, Đà Nẵng',
       center: campusQuangTrung,
-      radiusMeters: 320.0, // Bán kính 320m bao trọn cả khối 03 và khối K7/25 Quang Trung
+      radiusMeters: 65.0, // Vừa vặn khuôn viên 03 & K7/25, bước ra đường/bệnh viện là ra ngoài
     ),
     DtuCampus(
       id: '120_hoang_minh_thao',
@@ -66,12 +68,12 @@ class AppConfig {
       shortName: 'Hòa Khánh Nam',
       address: '120 Hoàng Minh Thảo, P. Hòa Khánh Nam, Q. Liên Chiểu, Đà Nẵng',
       center: campusHoangMinhThao,
-      radiusMeters: 220.0, // Bao trọn toàn bộ khuôn viên 120 Hoàng Minh Thảo
+      radiusMeters: 80.0, // Chuẩn khuôn viên 120 Hoàng Minh Thảo theo Google Maps
     ),
   ];
 
   // Geofence & Gameplay rules (in meters)
-  static const double allowedCampusRadiusMeters = 320.0;
+  static const double allowedCampusRadiusMeters = 80.0;
   static const double spawnVisibilityRadiusMeters = 5.0; // Cò chỉ xuất hiện trong bán kính 5m xung quanh người dùng
   static const double maxCatchDistanceMeters = 2.5; // Bán kính bắt nới lên 2.5m để bù trừ sai số GPS thực tế ngoài trời
   static const double pulseRadarRadiusMeters = 5.0; // Bán kính radar quét xuất hiện 5m xung quanh người dùng

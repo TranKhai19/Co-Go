@@ -21,65 +21,65 @@ void main() {
 
     test('03 & K7/25 Quang Trung belong to the single unified Quang Trung campus', () {
       // 1. Vị trí 03 Quang Trung
-      const at03QuangTrung = LatLng(16.07475, 108.22270);
+      const at03QuangTrung = LatLng(16.07478, 108.22285);
       expect(GeoUtils.isWithinDTUCampus(at03QuangTrung), isTrue);
       final nearest03 = GeoUtils.getNearestCampus(at03QuangTrung);
       expect(nearest03.id, equals('quang_trung'));
       expect(nearest03.name, contains('03 & K7/25 Quang Trung'));
 
-      // 2. Vị trí K7/25 Quang Trung
-      const atK725QuangTrung = LatLng(16.07460, 108.21900);
+      // 2. Vị trí K7/25 Quang Trung (nằm ngay sát tòa nhà 03 Quang Trung)
+      const atK725QuangTrung = LatLng(16.07452, 108.22295);
       expect(GeoUtils.isWithinDTUCampus(atK725QuangTrung), isTrue);
       final nearestK725 = GeoUtils.getNearestCampus(atK725QuangTrung);
       expect(nearestK725.id, equals('quang_trung'));
       expect(nearestK725.name, contains('03 & K7/25 Quang Trung'));
 
       // 3. Vị trí 120 Hoàng Minh Thảo
-      const at120HMT = LatLng(16.06015, 108.15180);
+      const at120HMT = LatLng(16.04929, 108.16010);
       expect(GeoUtils.isWithinDTUCampus(at120HMT), isTrue);
       final nearestHMT = GeoUtils.getNearestCampus(at120HMT);
       expect(nearestHMT.id, equals('120_hoang_minh_thao'));
     });
 
     test('Location outside DTU campus fails geofence', () {
-      // 450m northeast of DTU 120 Hoang Minh Thao
-      const outsidePoint = LatLng(16.06450, 108.15400);
+      // 130m north of DTU 120 Hoang Minh Thao (Outside 80m boundary)
+      const outsidePoint = LatLng(16.05050, 108.16010);
       expect(GeoUtils.isWithinDTUCampus(outsidePoint), isFalse);
 
-      // 1km away from Quang Trung (Cau Song Han)
-      const hanBridge = LatLng(16.07200, 108.23100);
-      expect(GeoUtils.isWithinDTUCampus(hanBridge), isFalse);
+      // 120m away from Quang Trung (Bệnh viện Đà Nẵng / đường Hải Phòng, outside 65m boundary)
+      const outsideQT = LatLng(16.07350, 108.22285);
+      expect(GeoUtils.isWithinDTUCampus(outsideQT), isFalse);
     });
 
     test('Stealth mechanics: Visibility within 5m, Catch within 2.5m (GPS tolerance)', () {
-      const userPoint = LatLng(16.06015, 108.15180);
+      const userPoint = LatLng(16.04929, 108.16010);
 
       // 1. Point at ~0.44m (Under 1m): Visible & Catchable
-      const closePoint = LatLng(16.060154, 108.15180);
+      const closePoint = LatLng(16.049294, 108.16010);
       expect(GeoUtils.isWithinVisibilityRange(userPoint, closePoint), isTrue);
       expect(GeoUtils.isWithinCatchRange(userPoint, closePoint), isTrue);
       expect(GeoUtils.isWithinRadarRange(userPoint, closePoint), isTrue);
 
       // 2. Point at ~2.0m (Within 2.5m catch boundary): Visible & Catchable
-      const withinCatchPoint = LatLng(16.060168, 108.15180); // ~2.0m
+      const withinCatchPoint = LatLng(16.049308, 108.16010); // ~2.0m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, withinCatchPoint), isTrue);
       expect(GeoUtils.isWithinCatchRange(userPoint, withinCatchPoint), isTrue);
       expect(GeoUtils.isWithinRadarRange(userPoint, withinCatchPoint), isTrue);
 
       // 3. Point at ~3.5m (Between 2.5m and 5m): Visible but NOT Catchable
-      const visibleOnlyPoint = LatLng(16.060182, 108.15180); // ~3.5m
+      const visibleOnlyPoint = LatLng(16.049322, 108.16010); // ~3.5m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, visibleOnlyPoint), isTrue);
       expect(GeoUtils.isWithinCatchRange(userPoint, visibleOnlyPoint), isFalse);
       expect(GeoUtils.isWithinRadarRange(userPoint, visibleOnlyPoint), isFalse);
 
       // 4. Point at ~10m (Beyond 5m): Hidden (NOT Visible & NOT Catchable)
-      const gatePoint = LatLng(16.060210, 108.151740); // ~9.2m
+      const gatePoint = LatLng(16.049380, 108.16010); // ~10m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, gatePoint), isFalse);
       expect(GeoUtils.isWithinCatchRange(userPoint, gatePoint), isFalse);
       expect(GeoUtils.isWithinRadarRange(userPoint, gatePoint), isFalse);
 
       // 5. Point at ~100m: Far away, strictly hidden
-      const farPoint = LatLng(16.06100, 108.15250);
+      const farPoint = LatLng(16.05020, 108.16010);
       expect(GeoUtils.isWithinVisibilityRange(userPoint, farPoint), isFalse);
       expect(GeoUtils.isWithinCatchRange(userPoint, farPoint), isFalse);
     });
@@ -88,9 +88,9 @@ void main() {
       final bounds = AppConfig.hoaKhanhNamBounds;
       expect(bounds.contains(AppConfig.campusHoangMinhThao), isTrue);
 
-      // Verify bounds contain 250m perimeter points
-      const northPerimeter = LatLng(16.06240, 108.15180);
-      const southPerimeter = LatLng(16.05790, 108.15180);
+      // Verify bounds contain campus perimeter points
+      const northPerimeter = LatLng(16.05000, 108.16010);
+      const southPerimeter = LatLng(16.04850, 108.16010);
       expect(bounds.contains(northPerimeter), isTrue);
       expect(bounds.contains(southPerimeter), isTrue);
 
@@ -259,16 +259,16 @@ void main() {
       final testSpawn = ActiveSpawn(
         id: 'test_spawn_1',
         coTypeId: 'co_tan_sinh_vien',
-        lat: 16.06015,
-        lng: 108.15180,
+        lat: 16.04929,
+        lng: 108.16010,
         isActive: true,
         expiresAt: DateTime.now().add(const Duration(minutes: 10)),
       );
 
       final result = await repo.catchCo(
         spawn: testSpawn,
-        userLat: 16.060154, // ~0.44m away, within 1m
-        userLng: 108.15180,
+        userLat: 16.049294, // ~0.44m away, within 1m
+        userLng: 108.16010,
         minigameWon: true,
       );
 

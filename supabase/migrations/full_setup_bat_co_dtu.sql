@@ -183,10 +183,10 @@ DECLARE
     v_random FLOAT;
     
     -- DTU Campus Centers (2 Cơ sở chính thức của Đại học Duy Tân)
-    -- 1. Cơ sở 03 & K7/25 Quang Trung (Cùng 1 cơ sở, tâm trung điểm: 16.07468, 108.22085, R=320m bao phủ toàn cụm)
-    v_qt_center  GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.22085, 16.07468), 4326)::GEOGRAPHY; 
-    -- 2. Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu (R=220m)
-    v_hmt_center GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.15180, 16.06015), 4326)::GEOGRAPHY; 
+    -- 1. Cơ sở 03 & K7/25 Quang Trung (Cùng 1 khuôn viên, tâm: 16.07462, 108.22285, R=65m vừa vặn khuôn viên trường)
+    v_qt_center  GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.22285, 16.07462), 4326)::GEOGRAPHY; 
+    -- 2. Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu (Tọa độ Google Maps: 16.04929, 108.16010, R=80m)
+    v_hmt_center GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.16010, 16.04929), 4326)::GEOGRAPHY; 
     v_user_loc   GEOGRAPHY := ST_SetSRID(ST_MakePoint(p_user_lng, p_user_lat), 4326)::GEOGRAPHY;
     v_is_inside  BOOLEAN;
 BEGIN
@@ -195,10 +195,10 @@ BEGIN
     END IF;
 
     -- 1. Geofence Check: Kiểm tra người dùng có đang ở trong 1 trong 2 cơ sở DTU không:
-    --    - Cơ sở 03 & K7/25 Quang Trung (R <= 320m)
-    --    - Cơ sở 120 Hoàng Minh Thảo (R <= 220m)
-    v_is_inside := (ST_Distance(v_user_loc, v_qt_center) <= 320.0)
-                OR (ST_Distance(v_user_loc, v_hmt_center) <= 220.0);
+    --    - Cơ sở 03 & K7/25 Quang Trung (R <= 65m)
+    --    - Cơ sở 120 Hoàng Minh Thảo (R <= 80m)
+    v_is_inside := (ST_Distance(v_user_loc, v_qt_center) <= 65.0)
+                OR (ST_Distance(v_user_loc, v_hmt_center) <= 80.0);
 
     IF NOT v_is_inside THEN
         RETURN jsonb_build_object(

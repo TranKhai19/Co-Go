@@ -60,8 +60,8 @@ class ActiveSpawn {
 
   factory ActiveSpawn.fromJson(Map<String, dynamic> json) {
     // Handle coordinates from either lat/lng fields (from view) or PostGIS GeoJSON
-    double parsedLat = 16.06015;
-    double parsedLng = 108.15180;
+    double parsedLat = 16.04929;
+    double parsedLng = 108.16010;
 
     if (json['lat'] != null && json['lng'] != null) {
       parsedLat = (json['lat'] as num).toDouble();
