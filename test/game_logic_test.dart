@@ -34,21 +34,55 @@ void main() {
       expect(nearestK725.id, equals('quang_trung'));
       expect(nearestK725.name, contains('03 & K7/25 Quang Trung'));
 
-      // 3. Vị trí 120 Hoàng Minh Thảo
+      // 3. Vị trí 120 Hoàng Minh Thảo: Bao quát toàn bộ Tòa C, Tòa D, Tòa F, Tòa G
       const at120HMT = LatLng(16.04929, 108.16010);
       expect(GeoUtils.isWithinDTUCampus(at120HMT), isTrue);
       final nearestHMT = GeoUtils.getNearestCampus(at120HMT);
       expect(nearestHMT.id, equals('120_hoang_minh_thao'));
+
+      // Tòa nhà C (phía Tây khuôn viên)
+      const atToaC = LatLng(16.04850, 108.15760);
+      expect(GeoUtils.isWithinDTUCampus(atToaC), isTrue);
+
+      // Tòa nhà D (phía Nam khuôn viên)
+      const atToaD = LatLng(16.04880, 108.15960);
+      expect(GeoUtils.isWithinDTUCampus(atToaD), isTrue);
+
+      // Tòa nhà F (phía Bắc gần đường Cát Lợi)
+      const atToaF = LatLng(16.05040, 108.15960);
+      expect(GeoUtils.isWithinDTUCampus(atToaF), isTrue);
+
+      // Tòa nhà G (phía Đông gần đường HMT)
+      const atToaG = LatLng(16.04980, 108.16040);
+      expect(GeoUtils.isWithinDTUCampus(atToaG), isTrue);
     });
 
-    test('Location outside DTU campus fails geofence', () {
-      // 130m north of DTU 120 Hoang Minh Thao (Outside 80m boundary)
-      const outsidePoint = LatLng(16.05050, 108.16010);
-      expect(GeoUtils.isWithinDTUCampus(outsidePoint), isFalse);
+    test('Location outside DTU campus (>5m) fails geofence', () {
+      // 15m outside eastern gate onto Hoang Minh Thao road
+      const outsideRoad = LatLng(16.04930, 108.16095);
+      expect(GeoUtils.isWithinDTUCampus(outsideRoad), isFalse);
 
-      // 120m away from Quang Trung (Bệnh viện Đà Nẵng / đường Hải Phòng, outside 65m boundary)
+      // Uynne Shop (across the road to the south)
+      const outsideSouth = LatLng(16.04780, 108.15900);
+      expect(GeoUtils.isWithinDTUCampus(outsideSouth), isFalse);
+
+      // Across Duong Cat Loi road to the north
+      const outsideNorth = LatLng(16.05110, 108.15950);
+      expect(GeoUtils.isWithinDTUCampus(outsideNorth), isFalse);
+
+      // 120m away from Quang Trung (Bệnh viện Đà Nẵng / đường Hải Phòng)
       const outsideQT = LatLng(16.07350, 108.22285);
       expect(GeoUtils.isWithinDTUCampus(outsideQT), isFalse);
+    });
+
+    test('Tolerance check: Point within 5m of boundary is allowed, >5m is rejected', () {
+      // 3m outside gate: Allowed due to 5m GPS drift tolerance
+      final within5m = LatLng(16.04930, 108.16075 + (3.0 / 106834.0));
+      expect(GeoUtils.isWithinDTUCampus(within5m), isTrue);
+
+      // 8m outside gate: Exceeds 5m tolerance -> Rejected
+      final outside5m = LatLng(16.04930, 108.16075 + (8.0 / 106834.0));
+      expect(GeoUtils.isWithinDTUCampus(outside5m), isFalse);
     });
 
     test('Stealth mechanics: Visibility within 5m, Catch within 2.5m (GPS tolerance)', () {

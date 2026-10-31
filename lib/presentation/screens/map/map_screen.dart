@@ -355,16 +355,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 maxZoom: 20.0,
               ),
 
-              // 2. Geofence Circles: 250m Allowed Radius at all Campus Centers
-              CircleLayer(
-                circles: AppConfig.campuses.map((campus) {
-                  return CircleMarker(
-                    point: campus.center,
-                    radius: campus.radiusMeters,
-                    useRadiusInMeter: true,
-                    color: GameColors.primary.withOpacity(0.06),
-                    borderColor: GameColors.primary.withOpacity(0.35),
-                    borderStrokeWidth: 2.0,
+              // 2. Geofence Polygons: Đường viền bao quanh toàn bộ khuôn viên trường (Thay thế hình tròn)
+              PolygonLayer(
+                polygons: AppConfig.campuses.map((campus) {
+                  return Polygon(
+                    points: campus.polygon,
+                    color: GameColors.primary.withOpacity(0.08),
+                    borderColor: GameColors.primary.withOpacity(0.85),
+                    borderStrokeWidth: 2.5,
+                    isFilled: true,
                   );
                 }).toList(),
               ),

@@ -225,11 +225,16 @@ class LocationNotifier extends StateNotifier<LocationState> {
   void _updatePosition(Position pos, {required bool isRealFix}) {
     final latLng = LatLng(pos.latitude, pos.longitude);
     final nearestCampus = GeoUtils.getNearestCampus(latLng);
-    final distToCenter = GeoUtils.distanceMeters(latLng, nearestCampus.center);
-    final outOfCampus = distToCenter > nearestCampus.radiusMeters;
+    final isInside = GeoUtils.isWithinCampus(
+      latLng,
+      nearestCampus,
+      toleranceMeters: AppConfig.maxOutOfCampusToleranceMeters,
+    );
+    final distToBoundary = GeoUtils.distanceToCampusBoundary(latLng, nearestCampus);
+    final outOfCampus = !isInside;
 
     debugPrint(
-        '[LocationNotifier] REAL GPS: $latLng -> ${nearestCampus.name} (${distToCenter.toStringAsFixed(1)}m, outOfCampus: $outOfCampus)');
+        '[LocationNotifier] REAL GPS: $latLng -> ${nearestCampus.name} (distToBoundary: ${distToBoundary.toStringAsFixed(1)}m, outOfCampus: $outOfCampus)');
 
     // Chỉ kiểm tra mock location ở môi trường Release trên điện thoại thật
     final bool isMock = kReleaseMode ? pos.isMocked : false;
@@ -240,7 +245,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
       hasRealGpsFix: isRealFix,
       isMockLocation: isMock,
       isOutOfCampus: outOfCampus,
-      distanceToCampusCenter: distToCenter,
+      distanceToCampusCenter: distToBoundary,
       isLoading: false,
       errorMessage: null,
     );

@@ -8,6 +8,7 @@ class DtuCampus {
   final String address;
   final LatLng center;
   final double radiusMeters;
+  final List<LatLng> polygon;
 
   const DtuCampus({
     required this.id,
@@ -16,6 +17,7 @@ class DtuCampus {
     required this.address,
     required this.center,
     this.radiusMeters = 250.0,
+    this.polygon = const [],
   });
 }
 
@@ -29,6 +31,32 @@ class AppConfig {
   // DTU Campus 2: Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng
   // Tọa độ chuẩn theo Google Maps: https://maps.app.goo.gl/rY5BSLjSmfca1WhA6
   static const LatLng campusHoangMinhThao = LatLng(16.04929, 108.16010);
+
+  // ── ĐƯỜNG VIỀN KHUÔN VIÊN (POLYGON GEOFENCE) ───────────────────────────────
+  // 1. Đường viền khuôn viên 03 & K7/25 Quang Trung
+  static const List<LatLng> campusQuangTrungPolygon = [
+    LatLng(16.07490, 108.22260), // Góc Tây Bắc (mặt tiền 03 Quang Trung)
+    LatLng(16.07490, 108.22312), // Góc Đông Bắc (cổng Kiệt 7 Quang Trung)
+    LatLng(16.07435, 108.22312), // Góc Đông Nam (sau khối K7/25)
+    LatLng(16.07435, 108.22260), // Góc Tây Nam (sau thư viện & căn tin)
+  ];
+
+  // 2. Đường viền bao quanh toàn bộ khuôn viên Cơ sở 120 Hoàng Minh Thảo (Hòa Khánh Nam)
+  // Bao trọn Tòa C, Tòa D, Tòa G, Tòa F, TT Điện Điện Tử, Sân trung tâm theo ảnh vệ tinh & sơ đồ trường
+  static const List<LatLng> campusHoangMinhThaoPolygon = [
+    LatLng(16.05072, 108.16045), // 1. Góc Đông Bắc: Giao đường Dương Cát Lợi & Hoàng Minh Thảo
+    LatLng(16.05000, 108.16065), // 2. Dọc đường HMT: Trước TT Điện Điện Tử & Tòa nhà G
+    LatLng(16.04930, 108.16075), // 3. Cổng chính đường Hoàng Minh Thảo (đối diện Yugen Matcha)
+    LatLng(16.04875, 108.16065), // 4. Góc Đông Nam: Khúc cua đường Hoàng Minh Thảo
+    LatLng(16.04845, 108.15995), // 5. Mặt Nam Tòa nhà D (dọc đường Hoàng Minh Thảo)
+    LatLng(16.04820, 108.15890), // 6. Mặt Nam hành lang nội bộ nối sang Tòa C
+    LatLng(16.04800, 108.15780), // 7. Góc Tây Nam: Phía sau Tòa nhà C
+    LatLng(16.04895, 108.15740), // 8. Góc Tây Bắc Tòa C: Mặt Tây khuôn viên
+    LatLng(16.04915, 108.15825), // 9. Ranh giới góc trong giữa Tòa C và Tòa F
+    LatLng(16.04985, 108.15805), // 10. Phía Tây Bắc: Khu Duy Tân HKN
+    LatLng(16.05025, 108.15875), // 11. Dọc đường Dương Cát Lợi (vòng cung phía Bắc)
+    LatLng(16.05060, 108.15950), // 12. Dọc đường Dương Cát Lợi (phía Bắc Tòa nhà F)
+  ];
 
   // Default campus center - Cơ sở 03 & K7/25 Quang Trung
   static const LatLng campusCenter = campusQuangTrung;
@@ -52,7 +80,7 @@ class AppConfig {
   );
 
   // Registered DTU Campuses: Đúng 2 cơ sở chính thức của Đại học Duy Tân
-  // Bán kính được tinh chỉnh gọn gàng, vừa khít khuôn viên trường để kiểm soát chính xác sinh viên có ở trong trường hay không.
+  // Dùng ĐƯỜNG VIỀN KHUÔN VIÊN (POLYGON) chính xác, chỉ cần rời khỏi khuôn viên > 5m là bị chặn.
   static const List<DtuCampus> campuses = [
     DtuCampus(
       id: 'quang_trung',
@@ -60,7 +88,8 @@ class AppConfig {
       shortName: 'Quang Trung',
       address: '03 & K7/25 Quang Trung, P. Hải Châu 1, Q. Hải Châu, Đà Nẵng',
       center: campusQuangTrung,
-      radiusMeters: 65.0, // Vừa vặn khuôn viên 03 & K7/25, bước ra đường/bệnh viện là ra ngoài
+      radiusMeters: 65.0,
+      polygon: campusQuangTrungPolygon,
     ),
     DtuCampus(
       id: '120_hoang_minh_thao',
@@ -68,9 +97,13 @@ class AppConfig {
       shortName: 'Hòa Khánh Nam',
       address: '120 Hoàng Minh Thảo, P. Hòa Khánh Nam, Q. Liên Chiểu, Đà Nẵng',
       center: campusHoangMinhThao,
-      radiusMeters: 80.0, // Chuẩn khuôn viên 120 Hoàng Minh Thảo theo Google Maps
+      radiusMeters: 80.0,
+      polygon: campusHoangMinhThaoPolygon,
     ),
   ];
+
+  // Dung sai GPS tối đa ngoài khuôn viên trường (theo yêu cầu: chỉ cần ra khỏi 5m là chặn)
+  static const double maxOutOfCampusToleranceMeters = 5.0;
 
   // Geofence & Gameplay rules (in meters)
   static const double allowedCampusRadiusMeters = 80.0;

@@ -182,23 +182,26 @@ DECLARE
     v_rate DOUBLE PRECISION;
     v_random FLOAT;
     
-    -- DTU Campus Centers (2 Cơ sở chính thức của Đại học Duy Tân)
-    -- 1. Cơ sở 03 & K7/25 Quang Trung (Cùng 1 khuôn viên, tâm: 16.07462, 108.22285, R=65m vừa vặn khuôn viên trường)
-    v_qt_center  GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.22285, 16.07462), 4326)::GEOGRAPHY; 
-    -- 2. Cơ sở 120 Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu (Tọa độ Google Maps: 16.04929, 108.16010, R=80m)
-    v_hmt_center GEOGRAPHY := ST_SetSRID(ST_MakePoint(108.16010, 16.04929), 4326)::GEOGRAPHY; 
-    v_user_loc   GEOGRAPHY := ST_SetSRID(ST_MakePoint(p_user_lng, p_user_lat), 4326)::GEOGRAPHY;
-    v_is_inside  BOOLEAN;
+    -- DTU Campus Polygons (Đường viền bao quanh toàn bộ khuôn viên trường)
+    -- 1. Cơ sở 03 & K7/25 Quang Trung (Khối nhà 03 & hẻm K7/25)
+    v_qt_poly  GEOGRAPHY := ST_GeogFromText('SRID=4326;POLYGON((108.22260 16.07490, 108.22312 16.07490, 108.22312 16.07435, 108.22260 16.07435, 108.22260 16.07490))'); 
+    -- 2. Cơ sở 120 Hoàng Minh Thảo (Bao trọn Tòa C, Tòa D, Tòa G, Tòa F, TT Điện Điện Tử, Sân trường)
+    v_hmt_poly GEOGRAPHY := ST_GeogFromText('SRID=4326;POLYGON((' ||
+        '108.16045 16.05072, 108.16065 16.05000, 108.16075 16.04930, 108.16065 16.04875, ' ||
+        '108.15995 16.04845, 108.15890 16.04820, 108.15780 16.04800, 108.15740 16.04895, ' ||
+        '108.15825 16.04915, 108.15805 16.04985, 108.15875 16.05025, 108.15950 16.05060, ' ||
+        '108.16045 16.05072))');
+    v_user_loc GEOGRAPHY := ST_SetSRID(ST_MakePoint(p_user_lng, p_user_lat), 4326)::GEOGRAPHY;
+    v_is_inside BOOLEAN;
 BEGIN
     IF v_user_id IS NULL THEN
         RETURN jsonb_build_object('success', false, 'message', 'Chưa đăng nhập');
     END IF;
 
-    -- 1. Geofence Check: Kiểm tra người dùng có đang ở trong 1 trong 2 cơ sở DTU không:
-    --    - Cơ sở 03 & K7/25 Quang Trung (R <= 65m)
-    --    - Cơ sở 120 Hoàng Minh Thảo (R <= 80m)
-    v_is_inside := (ST_Distance(v_user_loc, v_qt_center) <= 65.0)
-                OR (ST_Distance(v_user_loc, v_hmt_center) <= 80.0);
+    -- 1. Geofence Check: Kiểm tra người dùng có đang ở trong hoặc cách đường viền khuôn viên <= 5 mét không:
+    --    - Ra khỏi khuôn viên quá 5m sẽ bị từ chối bắt Cò ngay lập tức
+    v_is_inside := ST_DWithin(v_user_loc, v_qt_poly, 5.0)
+                OR ST_DWithin(v_user_loc, v_hmt_poly, 5.0);
 
     IF NOT v_is_inside THEN
         RETURN jsonb_build_object(

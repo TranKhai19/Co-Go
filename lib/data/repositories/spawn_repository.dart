@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
+import '../../core/utils/geo_utils.dart';
 import '../models/active_spawn.dart';
 import '../models/co_type.dart';
 
@@ -244,7 +245,8 @@ class SpawnRepository {
     final quangTrungSpawns = _buildCampusSpawns(
       prefix: 'sp-qt',
       center: AppConfig.campusQuangTrung,
-      maxRadiusMeters: 55.0, // Cò chỉ xuất hiện trong phạm vi 55m (nằm gọn trong geofence 65m)
+      maxRadiusMeters: 55.0,
+      polygon: AppConfig.campusQuangTrungPolygon,
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -255,22 +257,24 @@ class SpawnRepository {
 
     // =========================================================================
     // CƠ SỞ 120 HOÀNG MINH THẢO (Hòa Khánh Nam, Liên Chiểu, Đà Nẵng)
+    // Bao quát toàn bộ các khối nhà: Tòa C, Tòa D, Tòa G, Tòa F, TT Điện Điện Tử
     // =========================================================================
     final hoangMinhThaoLandmarks = [
-      AppConfig.campusHoangMinhThao, // Center (16.04929, 108.16010)
-      const LatLng(16.049600, 108.160100), // Cổng chính 120 HMT
-      const LatLng(16.049380, 108.160200), // Sảnh chính giảng đường
-      const LatLng(16.049180, 108.160050), // Sân trung tâm trường
-      const LatLng(16.049100, 108.160220), // Phòng thực hành & Phòng lab
-      const LatLng(16.049420, 108.159920), // Thư viện cơ sở Hòa Khánh Nam
-      const LatLng(16.049050, 108.159920), // Căn-tin sinh viên
-      const LatLng(16.048950, 108.160180), // Khu thể thao sinh viên
+      AppConfig.campusHoangMinhThao, // Sân trung tâm trường (16.04929, 108.16010)
+      const LatLng(16.04880, 108.15960), // Tòa nhà D
+      const LatLng(16.04980, 108.16040), // Tòa nhà G
+      const LatLng(16.05040, 108.15960), // Tòa nhà F
+      const LatLng(16.04850, 108.15760), // Tòa nhà C
+      const LatLng(16.05010, 108.16020), // TT Điện Điện Tử
+      const LatLng(16.04960, 108.15840), // Khu Duy Tân HKN (Hành chính)
+      const LatLng(16.04930, 108.16065), // Cổng chính đường Hoàng Minh Thảo
     ];
 
     final hoangMinhThaoSpawns = _buildCampusSpawns(
       prefix: 'sp-hmt',
       center: AppConfig.campusHoangMinhThao,
-      maxRadiusMeters: 70.0, // Cò chỉ xuất hiện trong phạm vi 70m (nằm gọn trong geofence 80m)
+      maxRadiusMeters: 140.0,
+      polygon: AppConfig.campusHoangMinhThaoPolygon,
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -297,6 +301,7 @@ class SpawnRepository {
     required CoType coVeryRare,
     required CoType coBoss,
     required List<LatLng> landmarks,
+    List<LatLng>? polygon,
   }) {
     final spawns = <ActiveSpawn>[];
     const latPerMeter = 0.00000898;
@@ -304,12 +309,11 @@ class SpawnRepository {
 
     final points = <LatLng>[];
 
-    // 1. Starting spot around center:
-    // Only 2 storks here (1 directly catchable at 1.2m, 1 visible in fog-of-war at 3.8m).
-    points.add(LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter)); // ~1.2m (Catchable)
-    points.add(LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter)); // ~3.8m (Visible in 5m radius)
+    // 1. Điểm xuất hiện gần tâm trường
+    points.add(LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter)); // ~1.2m
+    points.add(LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter)); // ~3.8m
 
-    // 2. Exactly 1 spawn at each major landmark (spaced out across the campus facilities)
+    // 2. Điểm xuất hiện tại các tòa nhà & địa danh chính của trường
     for (int i = 0; i < landmarks.length; i++) {
       final lm = landmarks[i];
       final offsetAngle = (i * 45.0) * (math.pi / 180.0);
@@ -318,20 +322,45 @@ class SpawnRepository {
       points.add(LatLng(lm.latitude + dLat, lm.longitude + dLng));
     }
 
-    // 3. Disperse remaining storks evenly throughout the campus geofence
-    // Using a golden-angle spiral (137.5077 degrees) ensuring points stay strictly within maxRadiusMeters
+    // 3. Phân bổ các điểm Cò còn lại phủ đều bên trong đường viền khuôn viên trường
     int step = 0;
-    while (points.length < 100) {
-      final angle = (step * 137.5077) * (math.pi / 180.0);
-      final bandIndex = step % 8;
-      final baseRadius = 6.0 + (bandIndex * ((maxRadiusMeters - 8.0) / 7.0));
-      final jitter = ((step * 5) % 7) - 3.0; // +/- 3m jitter
-      final radiusMeters = math.min(maxRadiusMeters, math.max(5.0, baseRadius + jitter));
-
-      final dLat = radiusMeters * math.cos(angle) * latPerMeter;
-      final dLng = radiusMeters * math.sin(angle) * lngPerMeter;
-      points.add(LatLng(center.latitude + dLat, center.longitude + dLng));
+    int safetyLoops = 0;
+    while (points.length < 100 && safetyLoops < 800) {
+      safetyLoops++;
       step++;
+
+      LatLng candidate;
+      if (polygon != null && polygon.isNotEmpty && landmarks.length >= 2) {
+        // Tạo điểm ngẫu nhiên giữa các khối tòa nhà bên trong khuôn viên
+        final lm1 = landmarks[step % landmarks.length];
+        final lm2 = landmarks[(step + 3) % landmarks.length];
+        final factor = ((step * 7) % 100) / 100.0;
+        final jitterAngle = (step * 137.5) * (math.pi / 180.0);
+        final jitterDist = ((step * 3) % 18) - 9.0;
+
+        final midLat = lm1.latitude + (lm2.latitude - lm1.latitude) * factor;
+        final midLng = lm1.longitude + (lm2.longitude - lm1.longitude) * factor;
+        candidate = LatLng(
+          midLat + jitterDist * math.cos(jitterAngle) * latPerMeter,
+          midLng + jitterDist * math.sin(jitterAngle) * lngPerMeter,
+        );
+
+        if (!GeoUtils.isPointInPolygon(candidate, polygon)) {
+          continue; // Chỉ chấp nhận tọa độ nằm hoàn toàn bên trong ranh giới trường
+        }
+      } else {
+        final angle = (step * 137.5077) * (math.pi / 180.0);
+        final bandIndex = step % 8;
+        final baseRadius = 6.0 + (bandIndex * ((maxRadiusMeters - 8.0) / 7.0));
+        final jitter = ((step * 5) % 7) - 3.0;
+        final radiusMeters = math.min(maxRadiusMeters, math.max(5.0, baseRadius + jitter));
+
+        final dLat = radiusMeters * math.cos(angle) * latPerMeter;
+        final dLng = radiusMeters * math.sin(angle) * lngPerMeter;
+        candidate = LatLng(center.latitude + dLat, center.longitude + dLng);
+      }
+
+      points.add(candidate);
     }
 
     // Assign types strictly following the Balancing Sheet:
