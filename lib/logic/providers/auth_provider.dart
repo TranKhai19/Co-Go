@@ -17,6 +17,7 @@ class AuthState {
   final int dailyCatches;
   final int dailyExp;
   final DateTime lastResetDate;
+  final bool isAuthorizedAdmin;
 
   AuthState({
     required this.profile,
@@ -24,6 +25,7 @@ class AuthState {
     this.dailyCatches = 0,
     this.dailyExp = 0,
     DateTime? lastResetDate,
+    this.isAuthorizedAdmin = false,
   }) : lastResetDate = lastResetDate ?? DateTime.now();
 
   bool get isDailyCatchCapped => dailyCatches >= AppConfig.dailyCatchCap;
@@ -37,6 +39,7 @@ class AuthState {
     int? dailyCatches,
     int? dailyExp,
     DateTime? lastResetDate,
+    bool? isAuthorizedAdmin,
   }) {
     return AuthState(
       profile: profile ?? this.profile,
@@ -44,6 +47,7 @@ class AuthState {
       dailyCatches: dailyCatches ?? this.dailyCatches,
       dailyExp: dailyExp ?? this.dailyExp,
       lastResetDate: lastResetDate ?? this.lastResetDate,
+      isAuthorizedAdmin: isAuthorizedAdmin ?? this.isAuthorizedAdmin,
     );
   }
 }
@@ -101,7 +105,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
           // Tuyệt đối chỉ cấp role 'admin' nếu thuộc 2 email quản trị được chỉ định
           final effectiveRole = isAuthorizedAdmin ? 'admin' : 'user';
           p = p.copyWith(role: effectiveRole);
-          state = state.copyWith(profile: p);
+          state = state.copyWith(
+            profile: p,
+            isAuthorizedAdmin: isAuthorizedAdmin,
+          );
         } else {
           // Fallback: Trích xuất trực tiếp từ Google OAuth metadata nếu chưa có record trong bảng
           final meta = user.userMetadata ?? {};
@@ -120,6 +127,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
               role: isAuthorizedAdmin ? 'admin' : 'user',
               createdAt: DateTime.now(),
             ),
+            isAuthorizedAdmin: isAuthorizedAdmin,
           );
         }
       } catch (_) {}
@@ -128,17 +136,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> reloadProfile() => _loadProfile();
 
-  /// Chỉ cho phép 2 email quản trị viên chuyển đổi góc nhìn kiểm thử
+  /// Chỉ cho phép 2 email quản trị viên (hoặc tài khoản đã được xác thực Admin) chuyển đổi góc nhìn
   void toggleAdminRole() {
     final client = SupabaseService.client;
     final email = client?.auth.currentUser?.email?.trim().toLowerCase() ?? '';
-    if (!_authorizedAdminEmails.contains(email)) {
+    final isAllowed = state.isAuthorizedAdmin ||
+        _authorizedAdminEmails.contains(email) ||
+        state.profile.isAdmin;
+
+    if (!isAllowed) {
       // Người dùng khác không được phép kích hoạt admin
       return;
     }
+
     final newRole = state.profile.isAdmin ? 'user' : 'admin';
     state = state.copyWith(
       profile: state.profile.copyWith(role: newRole),
+      isAuthorizedAdmin: true,
     );
   }
 

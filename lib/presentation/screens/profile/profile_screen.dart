@@ -15,7 +15,8 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(authProvider).profile;
+    final authState = ref.watch(authProvider);
+    final profile = authState.profile;
     final rewards = ref.watch(rewardProvider).rewards;
     final claimed = rewards.where((r) => r.isClaimed).length;
 
@@ -93,6 +94,32 @@ class ProfileScreen extends ConsumerWidget {
                                 'QUẢN TRỊ VIÊN (ADMIN)',
                                 style: TextStyle(
                                   color: Colors.amber.shade900,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (authState.isAuthorizedAdmin)
+                        Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.blue.shade400, width: 1),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.remove_red_eye_rounded, size: 12, color: Colors.blue.shade700),
+                              const SizedBox(width: 4),
+                              Text(
+                                'GÓC NHÌN SINH VIÊN (ADMIN)',
+                                style: TextStyle(
+                                  color: Colors.blue.shade800,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.5,
@@ -185,16 +212,30 @@ class ProfileScreen extends ConsumerWidget {
                     label: 'Lịch sử bắt Cò',
                     onTap: () => comingSoon('Lịch sử bắt Cò'),
                   ),
-                  if (profile.isAdmin)
+                  if (authState.isAuthorizedAdmin || profile.isAdmin)
                     _MenuTile(
-                      icon: Icons.admin_panel_settings_rounded,
-                      label: 'Xem thử giao diện Sinh Viên',
+                      icon: profile.isAdmin
+                          ? Icons.remove_red_eye_outlined
+                          : Icons.admin_panel_settings_rounded,
+                      label: profile.isAdmin
+                          ? 'Xem thử giao diện Sinh Viên'
+                          : 'Quay lại chế độ Quản Trị Viên (Admin)',
+                      subtitle: profile.isAdmin
+                          ? 'Tạm ẩn công cụ để trải nghiệm như sinh viên'
+                          : 'Khôi phục toàn bộ đặc quyền & công cụ Admin',
+                      iconColor: profile.isAdmin ? Colors.blue.shade700 : Colors.amber.shade800,
                       onTap: () {
                         ref.read(authProvider.notifier).toggleAdminRole();
+                        final isNowAdmin = !profile.isAdmin;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Đã tạm chuyển sang góc nhìn Sinh Viên.'),
-                            backgroundColor: GameColors.textMuted,
+                          SnackBar(
+                            content: Text(isNowAdmin
+                                ? 'Đã quay lại chế độ Quản Trị Viên (Admin)!'
+                                : 'Đã tạm chuyển sang góc nhìn Sinh Viên.'),
+                            backgroundColor: isNowAdmin
+                                ? GameColors.primary
+                                : GameColors.textMuted,
+                            duration: const Duration(seconds: 2),
                           ),
                         );
                       },
@@ -258,26 +299,45 @@ class _Stat extends StatelessWidget {
 class _MenuTile extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? subtitle;
+  final Color? iconColor;
   final VoidCallback onTap;
 
-  const _MenuTile({required this.icon, required this.label, required this.onTap});
+  const _MenuTile({
+    required this.icon,
+    required this.label,
+    this.subtitle,
+    this.iconColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final effectiveColor = iconColor ?? GameColors.primary;
     return ListTile(
       onTap: onTap,
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: GameColors.primary.withOpacity(0.1),
+          color: effectiveColor.withOpacity(0.12),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: GameColors.primary, size: 20),
+        child: Icon(icon, color: effectiveColor, size: 20),
       ),
       title: Text(
         label,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 14.5,
+          color: iconColor != null && iconColor != GameColors.primary ? effectiveColor : null,
+        ),
       ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle!,
+              style: const TextStyle(fontSize: 11.5, color: GameColors.textMuted),
+            )
+          : null,
       trailing: const Icon(Icons.chevron_right_rounded, color: GameColors.textHint),
     );
   }
