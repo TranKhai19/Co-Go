@@ -6,10 +6,14 @@ import '../../../core/constants/game_colors.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
+import '../../../logic/providers/auth_provider.dart';
+import '../../../logic/providers/campus_boundary_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../catch/catch_launcher.dart';
+import 'widgets/admin_boundary_drawing_bar.dart';
+import 'widgets/admin_spawn_control_sheet.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
 import 'widgets/mock_location_banner.dart';
@@ -60,6 +64,117 @@ class _MapScreenState extends ConsumerState<MapScreen>
   void _onCoMarkerTapped(ActiveSpawn spawn) {
     // Anti-cheat, geofence & radar checks live in catch_launcher.dart
     tryOpenCatch(context, ref, spawn);
+  }
+
+  void _showAdminToolbox(BuildContext context) {
+    final locationState = ref.read(locationProvider);
+    final activeCampus = locationState.currentCampus ?? AppConfig.campuses[1];
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.admin_panel_settings_rounded, color: Colors.amber, size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Công cụ Quản Trị Viên (Admin)',
+                            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            'Điều khiển ranh giới, spawn Cò và thông số game',
+                            style: TextStyle(fontSize: 12, color: GameColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.draw_rounded, color: Colors.amber),
+                  ),
+                  title: const Text('Tự vẽ biên khu vực bắt Cò (Polygon)', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Chạm bản đồ để tự do thêm đỉnh, uốn nắn đường viền trường', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(boundaryProvider.notifier).startDrawing(activeCampus.id);
+                  },
+                ),
+                const Divider(height: 1),
+
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: GameColors.primary.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.tune_rounded, color: GameColors.primary),
+                  ),
+                  title: const Text('Giới hạn & Quản lý số lượng Cò', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Chỉnh giới hạn Cò tối đa, rải Cò ngẫu nhiên hoặc dọn sạch Cò', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                      ),
+                      builder: (_) => AdminSpawnControlSheet(activeCampusId: activeCampus.id),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _showCampusPicker(BuildContext context) {
@@ -316,6 +431,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
   Widget build(BuildContext context) {
     final locationState = ref.watch(locationProvider);
     final spawnState = ref.watch(spawnProvider);
+    final boundaryState = ref.watch(boundaryProvider);
+    final authProfile = ref.watch(authProvider).profile;
+    final isAdmin = authProfile.isAdmin;
     final userPos = locationState.currentPosition;
 
     // Chỉ hiển thị các con Cò đã xuất hiện trong bán kính 5m quanh người dùng
@@ -347,6 +465,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
               initialZoom: 18.0,
               minZoom: 4.0,
               maxZoom: 19.5,
+              onTap: (tapPosition, point) {
+                if (ref.read(boundaryProvider).isDrawingMode) {
+                  ref.read(boundaryProvider.notifier).addPoint(point);
+                }
+              },
             ),
             children: [
               // Tile Layer (Google Maps with Esri fallback - ZERO API KEY REQUIRED)
@@ -359,14 +482,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 maxZoom: 20.0,
               ),
 
-              // 2. Geofence Polygons: Đường viền bao quanh toàn bộ khuôn viên trường (Thay thế hình tròn)
+              // 2. Geofence Polygons: Đường viền bao quanh toàn bộ khuôn viên trường (Động theo Admin)
               PolygonLayer(
                 polygons: AppConfig.campuses.map((campus) {
+                  final dynamicPoly = boundaryState.campusBoundaries[campus.id] ?? campus.polygon;
+                  final isEditingThis = boundaryState.isDrawingMode && boundaryState.activeCampusId == campus.id;
+                  final points = isEditingThis && boundaryState.editingPoints.isNotEmpty
+                      ? boundaryState.editingPoints
+                      : dynamicPoly;
+
                   return Polygon(
-                    points: campus.polygon,
-                    color: GameColors.primary.withOpacity(0.08),
-                    borderColor: GameColors.primary.withOpacity(0.85),
-                    borderStrokeWidth: 2.5,
+                    points: points,
+                    color: isEditingThis
+                        ? Colors.amber.withOpacity(0.18)
+                        : GameColors.primary.withOpacity(0.08),
+                    borderColor: isEditingThis
+                        ? Colors.amber.shade800
+                        : GameColors.primary.withOpacity(0.85),
+                    borderStrokeWidth: isEditingThis ? 3.5 : 2.5,
                     isFilled: true,
                   );
                 }).toList(),
@@ -439,6 +572,37 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
                         );
                       }),
+
+                  // Các điểm đỉnh khi Admin đang tự vẽ ranh giới (Polygon Vertices)
+                  if (boundaryState.isDrawingMode)
+                    ...List.generate(boundaryState.editingPoints.length, (i) {
+                      final pt = boundaryState.editingPoints[i];
+                      return Marker(
+                        point: pt,
+                        width: 30,
+                        height: 30,
+                        child: GestureDetector(
+                          onTap: () => ref.read(boundaryProvider.notifier).removePoint(i),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade900,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${i + 1}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                 ],
               ),
             ],
@@ -449,10 +613,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTopBar(
-                  locationState.currentCampus,
-                  locationState.isOutOfCampus,
-                ),
+                if (boundaryState.isDrawingMode)
+                  const AdminBoundaryDrawingBar()
+                else
+                  _buildTopBar(
+                    locationState.currentCampus,
+                    locationState.isOutOfCampus,
+                  ),
 
                 // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền
                 if (!locationState.hasRealGpsFix)
@@ -525,18 +692,33 @@ class _MapScreenState extends ConsumerState<MapScreen>
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 16, bottom: 12),
-                  child: CircleIconButton(
-                    icon: locationState.isLoading
-                        ? Icons.sync_rounded
-                        : Icons.my_location_rounded,
-                    color: locationState.hasRealGpsFix
-                        ? GameColors.primary
-                        : GameColors.warning,
-                    tooltip: 'Định vị của bạn',
-                    onTap: () {
-                      ref.read(locationProvider.notifier).refreshLocation();
-                      _mapController.move(userPos, 18.0);
-                    },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Nút công cụ Quản Trị Viên (Admin)
+                      if (isAdmin) ...[
+                        CircleIconButton(
+                          icon: Icons.admin_panel_settings_rounded,
+                          color: Colors.amber.shade800,
+                          tooltip: 'Công cụ Admin DTU',
+                          onTap: () => _showAdminToolbox(context),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      CircleIconButton(
+                        icon: locationState.isLoading
+                            ? Icons.sync_rounded
+                            : Icons.my_location_rounded,
+                        color: locationState.hasRealGpsFix
+                            ? GameColors.primary
+                            : GameColors.warning,
+                        tooltip: 'Định vị của bạn',
+                        onTap: () {
+                          ref.read(locationProvider.notifier).refreshLocation();
+                          _mapController.move(userPos, 18.0);
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 _buildNearbyPanel(nearby),

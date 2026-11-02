@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     student_id VARCHAR(20) UNIQUE,
     full_name TEXT NOT NULL DEFAULT 'Sinh viên DTU',
     avatar_url TEXT,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     total_catches INT DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()

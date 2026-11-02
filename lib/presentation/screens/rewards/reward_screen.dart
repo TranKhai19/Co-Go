@@ -5,6 +5,7 @@ import '../../../data/models/reward.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/reward_provider.dart';
 import '../../widgets/ui_kit.dart';
+import 'widgets/admin_voucher_dialog.dart';
 import 'widgets/qr_claim_dialog.dart';
 
 /// Màn hình "Đổi quà" (mockup #11).
@@ -24,6 +25,7 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
     final authState = ref.watch(authProvider);
     final rewardState = ref.watch(rewardProvider);
     final userCatches = authState.profile.totalCatches;
+    final isAdmin = authState.profile.isAdmin;
 
     final targetCategory = _categoryTab == 0 ? 'voucher' : 'item';
 
@@ -42,6 +44,12 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
       appBar: AppBar(
         title: const Text('Kho quà & Voucher'),
         actions: [
+          if (isAdmin)
+            IconButton(
+              tooltip: 'Admin: Thêm Voucher mới',
+              icon: const Icon(Icons.add_circle_outline_rounded, color: GameColors.primary),
+              onPressed: () => _openAdminVoucherEditor(context),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: CoinBadge(value: userCatches, icon: Icons.flutter_dash),
@@ -54,6 +62,47 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
           children: [
+            // Admin Quick Control Banner
+            if (isAdmin)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      GameColors.primary.withOpacity(0.08),
+                      Colors.amber.withOpacity(0.12),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.admin_panel_settings_rounded, color: Colors.amber, size: 22),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Chế độ Admin: Bạn có quyền thêm, sửa & xóa voucher.',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: GameColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Thêm quà'),
+                      onPressed: () => _openAdminVoucherEditor(context),
+                    ),
+                  ],
+                ),
+              ),
+
             // Top Main Tabs: Voucher vs Vật phẩm (Mockup #11)
             _SegmentedTabs(
               labels: const ['Voucher', 'Vật phẩm'],
@@ -118,11 +167,45 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
                 (reward) => _RewardCard(
                   reward: reward,
                   userCatches: userCatches,
+                  isAdmin: isAdmin,
                   onRedeem: () => _openClaim(reward),
+                  onEdit: () => _openAdminVoucherEditor(context, reward),
+                  onDelete: () => _confirmDeleteReward(context, reward),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _openAdminVoucherEditor(BuildContext context, [RewardMilestone? reward]) {
+    showDialog(
+      context: context,
+      builder: (_) => AdminVoucherDialog(reward: reward),
+    );
+  }
+
+  void _confirmDeleteReward(BuildContext context, RewardMilestone reward) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa Voucher'),
+        content: Text('Bạn có chắc muốn xóa voucher "${reward.title}" không?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy', style: TextStyle(color: GameColors.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: GameColors.warningRed),
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(rewardProvider.notifier).removeReward(reward.id);
+            },
+            child: const Text('Xóa vĩnh viễn', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
@@ -234,12 +317,18 @@ class _SegmentedTabs extends StatelessWidget {
 class _RewardCard extends StatelessWidget {
   final RewardMilestone reward;
   final int userCatches;
+  final bool isAdmin;
   final VoidCallback onRedeem;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const _RewardCard({
     required this.reward,
     required this.userCatches,
+    this.isAdmin = false,
     required this.onRedeem,
+    this.onEdit,
+    this.onDelete,
   });
 
   IconData get _icon {
@@ -355,7 +444,41 @@ class _RewardCard extends StatelessWidget {
           const SizedBox(width: 8),
           Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (isAdmin) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: onEdit,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: GameColors.cardMuted,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.edit_outlined, size: 16, color: GameColors.primary),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: onDelete,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: GameColors.cardMuted,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.delete_outline_rounded, size: 16, color: GameColors.warningRed),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
               if (reward.isClaimed)
                 Container(
                   padding:

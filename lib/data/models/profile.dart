@@ -3,6 +3,7 @@ class UserProfile {
   final String studentId;
   final String fullName;
   final int totalCatches;
+  final String role; // 'user' hoặc 'admin'
   final DateTime createdAt;
 
   const UserProfile({
@@ -10,14 +11,18 @@ class UserProfile {
     required this.studentId,
     required this.fullName,
     this.totalCatches = 0,
+    this.role = 'user',
     required this.createdAt,
   });
+
+  bool get isAdmin => role == 'admin';
 
   UserProfile copyWith({
     String? id,
     String? studentId,
     String? fullName,
     int? totalCatches,
+    String? role,
     DateTime? createdAt,
   }) {
     return UserProfile(
@@ -25,6 +30,7 @@ class UserProfile {
       studentId: studentId ?? this.studentId,
       fullName: fullName ?? this.fullName,
       totalCatches: totalCatches ?? this.totalCatches,
+      role: role ?? this.role,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -35,6 +41,7 @@ class UserProfile {
       studentId: json['student_id'] as String? ?? 'DTU-SV-01',
       fullName: json['full_name'] as String? ?? 'Sinh viên DTU',
       totalCatches: (json['total_catches'] as num?)?.toInt() ?? 0,
+      role: json['role'] as String? ?? 'user',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
@@ -47,6 +54,7 @@ class UserProfile {
       'student_id': studentId,
       'full_name': fullName,
       'total_catches': totalCatches,
+      'role': role,
     };
   }
 
@@ -57,6 +65,19 @@ class UserProfile {
       studentId: 'DTU-27211234567',
       fullName: 'Nguyễn Văn Tân (K28 CNTT)',
       totalCatches: 4,
+      role: 'user',
+      createdAt: DateTime.now(),
+    );
+  }
+
+  // Factory demo admin profile
+  factory UserProfile.mockDTUAdmin() {
+    return UserProfile(
+      id: '00000000-0000-0000-0000-000000000000',
+      studentId: 'ADMIN-DTU-01',
+      fullName: 'Trần Duy Khải (Quản Trị Viên)',
+      totalCatches: 99,
+      role: 'admin',
       createdAt: DateTime.now(),
     );
   }

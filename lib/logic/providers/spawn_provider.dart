@@ -105,6 +105,36 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
     return _repository.getSpawnsForCampus(campusId, activeOnly: true);
   }
 
+  int get maxSpawnsLimit => _repository.maxActiveSpawns;
+
+  /// Điều chỉnh giới hạn số lượng Cò tối đa (Admin)
+  Future<void> updateMaxSpawns(int limit) async {
+    await _repository.setMaxSpawnsLimit(limit);
+    await loadSpawns();
+  }
+
+  /// Tái tạo và rải Cò ngẫu nhiên trong khuôn viên (Admin)
+  Future<void> adminRespawnCampus(String campusId, int count) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      await _repository.adminRespawnForCampus(campusId, count);
+      await loadSpawns();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  /// Xóa toàn bộ Cò trên bản đồ (Admin)
+  Future<void> adminClearAllSpawns() async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      await _repository.adminClearAllSpawns();
+      await loadSpawns();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
   /// Get spawn frequency & rarity distribution stats for a campus
   SpawnFrequencyStats getSpawnStats([String? campusId]) {
     return _repository.getSpawnFrequencyStats(campusId);

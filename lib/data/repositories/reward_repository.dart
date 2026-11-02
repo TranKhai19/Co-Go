@@ -30,6 +30,66 @@ class RewardRepository {
     return _localRewards;
   }
 
+  /// Thêm voucher/phần thưởng mới (Admin)
+  Future<bool> createReward(RewardMilestone reward) async {
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('rewards').insert({
+          'id': reward.id,
+          'title': reward.title,
+          'description': reward.description,
+          'required_catches': reward.requiredCatches,
+          'voucher_code': reward.voucherCode,
+          'category': reward.category,
+          'is_claimed': false,
+        });
+      } catch (e) {
+        debugPrint('[RewardRepository] Supabase create reward error: $e');
+      }
+    }
+    _localRewards.add(reward);
+    return true;
+  }
+
+  /// Cập nhật thông tin voucher (Admin)
+  Future<bool> updateReward(RewardMilestone reward) async {
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('rewards').update({
+          'title': reward.title,
+          'description': reward.description,
+          'required_catches': reward.requiredCatches,
+          'voucher_code': reward.voucherCode,
+          'category': reward.category,
+          'is_claimed': reward.isClaimed,
+        }).eq('id', reward.id);
+      } catch (e) {
+        debugPrint('[RewardRepository] Supabase update reward error: $e');
+      }
+    }
+    final index = _localRewards.indexWhere((r) => r.id == reward.id);
+    if (index != -1) {
+      _localRewards[index] = reward;
+    }
+    return true;
+  }
+
+  /// Xóa voucher (Admin)
+  Future<bool> deleteReward(String rewardId) async {
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('rewards').delete().eq('id', rewardId);
+      } catch (e) {
+        debugPrint('[RewardRepository] Supabase delete reward error: $e');
+      }
+    }
+    _localRewards.removeWhere((r) => r.id == rewardId);
+    return true;
+  }
+
   /// Mark reward as claimed
   Future<bool> claimReward(String rewardId) async {
     final client = SupabaseService.client;

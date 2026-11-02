@@ -75,6 +75,32 @@ class ProfileScreen extends ConsumerWidget {
                           fontSize: 13,
                         ),
                       ),
+                      if (profile.isAdmin)
+                        Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.amber.shade700, width: 1),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.shield_rounded, size: 12, color: Colors.amber.shade800),
+                              const SizedBox(width: 4),
+                              Text(
+                                'QUẢN TRỊ VIÊN (ADMIN)',
+                                style: TextStyle(
+                                  color: Colors.amber.shade900,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -158,6 +184,27 @@ class ProfileScreen extends ConsumerWidget {
                     icon: Icons.history_rounded,
                     label: 'Lịch sử bắt Cò',
                     onTap: () => comingSoon('Lịch sử bắt Cò'),
+                  ),
+                  _MenuTile(
+                    icon: profile.isAdmin
+                        ? Icons.admin_panel_settings_rounded
+                        : Icons.security_rounded,
+                    label: profile.isAdmin
+                        ? 'Chuyển sang xem giao diện Sinh Viên'
+                        : 'Kích hoạt quyền Admin (Kiểm thử)',
+                    onTap: () {
+                      ref.read(authProvider.notifier).toggleAdminRole();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(profile.isAdmin
+                              ? 'Đã chuyển sang giao diện người dùng thường.'
+                              : 'Đã kích hoạt toàn bộ công cụ Quản Trị Viên!'),
+                          backgroundColor: profile.isAdmin
+                              ? GameColors.textMuted
+                              : Colors.amber.shade800,
+                        ),
+                      );
+                    },
                   ),
                   _MenuTile(
                     icon: Icons.settings_outlined,

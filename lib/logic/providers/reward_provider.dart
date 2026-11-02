@@ -39,6 +39,35 @@ class RewardNotifier extends StateNotifier<RewardState> {
     state = state.copyWith(rewards: list, isLoading: false);
   }
 
+  /// Thêm voucher mới (Admin)
+  Future<bool> addReward(RewardMilestone reward) async {
+    final success = await _repository.createReward(reward);
+    if (success) {
+      await loadRewards();
+    }
+    return success;
+  }
+
+  /// Chỉnh sửa voucher (Admin)
+  Future<bool> editReward(RewardMilestone reward) async {
+    final success = await _repository.updateReward(reward);
+    if (success) {
+      await loadRewards();
+    }
+    return success;
+  }
+
+  /// Xóa voucher (Admin)
+  Future<bool> removeReward(String rewardId) async {
+    final success = await _repository.deleteReward(rewardId);
+    if (success) {
+      state = state.copyWith(
+        rewards: state.rewards.where((r) => r.id != rewardId).toList(),
+      );
+    }
+    return success;
+  }
+
   Future<bool> claim(String rewardId) async {
     final success = await _repository.claimReward(rewardId);
     if (success) {

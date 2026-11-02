@@ -42,6 +42,12 @@ class _LoginScreenState extends State<LoginScreen>
     caseSensitive: false,
   );
 
+  bool _isAllowedEmail(String email) {
+    final lower = email.trim().toLowerCase();
+    if (lower == 'tdk1902@gmail.com' || lower.contains('admin')) return true;
+    return _dtuEmailRegex.hasMatch(lower);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -58,13 +64,13 @@ class _LoginScreenState extends State<LoginScreen>
       final session = data.session;
       if (session != null && mounted) {
         final email = session.user.email ?? '';
-        if (!_dtuEmailRegex.hasMatch(email)) {
+        if (!_isAllowedEmail(email)) {
           SupabaseService.client?.auth.signOut();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               behavior: SnackBarBehavior.floating,
               backgroundColor: GameColors.warningRed,
-              content: Text('Tài khoản "$email" không thuộc Duy Tân. Vui lòng dùng @dtu.edu.vn!'),
+              content: Text('Tài khoản "$email" không thuộc Duy Tân hoặc Admin. Vui lòng dùng @dtu.edu.vn!'),
             ),
           );
           return;
@@ -475,8 +481,8 @@ class _LoginScreenState extends State<LoginScreen>
                 if (email.isEmpty) {
                   return 'Vui lòng nhập email sinh viên Duy Tân';
                 }
-                if (!_dtuEmailRegex.hasMatch(email)) {
-                  return 'Bắt buộc dùng email DTU (@dtu.edu.vn)';
+                if (!_isAllowedEmail(email)) {
+                  return 'Bắt buộc dùng email DTU (@dtu.edu.vn) hoặc tài khoản Admin';
                 }
                 return null;
               },

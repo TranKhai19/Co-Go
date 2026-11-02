@@ -81,8 +81,8 @@ class AppConfig {
 
   // Registered DTU Campuses: Đúng 2 cơ sở chính thức của Đại học Duy Tân
   // Dùng ĐƯỜNG VIỀN KHUÔN VIÊN (POLYGON) chính xác, chỉ cần rời khỏi khuôn viên > 5m là bị chặn.
-  static const List<DtuCampus> campuses = [
-    DtuCampus(
+  static List<DtuCampus> campuses = [
+    const DtuCampus(
       id: 'quang_trung',
       name: 'Cơ sở 03 & K7/25 Quang Trung',
       shortName: 'Quang Trung',
@@ -91,7 +91,7 @@ class AppConfig {
       radiusMeters: 65.0,
       polygon: campusQuangTrungPolygon,
     ),
-    DtuCampus(
+    const DtuCampus(
       id: '120_hoang_minh_thao',
       name: 'Cơ sở 120 Hoàng Minh Thảo',
       shortName: 'Hòa Khánh Nam',
@@ -101,6 +101,24 @@ class AppConfig {
       polygon: campusHoangMinhThaoPolygon,
     ),
   ];
+
+  /// Cập nhật ranh giới khuôn viên động do Admin vẽ lại
+  static void updateCampusPolygon(String campusId, List<LatLng> newPolygon) {
+    for (int i = 0; i < campuses.length; i++) {
+      if (campuses[i].id == campusId) {
+        campuses[i] = DtuCampus(
+          id: campuses[i].id,
+          name: campuses[i].name,
+          shortName: campuses[i].shortName,
+          address: campuses[i].address,
+          center: campuses[i].center,
+          radiusMeters: campuses[i].radiusMeters,
+          polygon: List<LatLng>.unmodifiable(newPolygon),
+        );
+        break;
+      }
+    }
+  }
 
   // Dung sai GPS tối đa ngoài khuôn viên trường (theo yêu cầu: chỉ cần ra khỏi 5m là chặn)
   static const double maxOutOfCampusToleranceMeters = 5.0;

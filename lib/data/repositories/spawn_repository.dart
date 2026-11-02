@@ -31,9 +31,135 @@ class SpawnFrequencyStats {
 class SpawnRepository {
   // In-memory cache of active spawns for instant map updates & offline demo
   List<ActiveSpawn> _localSpawns = [];
+  int maxActiveSpawns = 200;
 
   SpawnRepository() {
     _localSpawns = _getSeedSpawns();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        final row = await client.from('game_settings').select().eq('key', 'max_active_spawns').maybeSingle();
+        if (row != null && row['value'] != null) {
+          final val = (row['value'] as num?)?.toInt() ?? int.tryParse(row['value'].toString());
+          if (val != null && val > 0) {
+            maxActiveSpawns = val;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Cập nhật giới hạn số lượng Cò xuất hiện tối đa (Admin)
+  Future<void> setMaxSpawnsLimit(int limit) async {
+    maxActiveSpawns = limit.clamp(1, 100);
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('game_settings').upsert({
+          'key': 'max_active_spawns',
+          'value': maxActiveSpawns,
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+      } catch (e) {
+        debugPrint('[SpawnRepository] Error saving max_active_spawns: $e');
+      }
+    }
+  }
+
+  /// Xóa toàn bộ Cò trên bản đồ (Admin)
+  Future<void> adminClearAllSpawns() async {
+    _localSpawns = [];
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('active_spawns').update({'is_active': false}).eq('is_active', true);
+      } catch (e) {
+        debugPrint('[SpawnRepository] Clear spawns error: $e');
+      }
+    }
+  }
+
+  /// Tái tạo và rải Cò ngẫu nhiên bên trong khuôn viên trường (Admin)
+  Future<void> adminRespawnForCampus(String campusId, int count) async {
+    final campus = AppConfig.campuses.firstWhere(
+      (c) => c.id == campusId,
+      orElse: () => AppConfig.campuses.first,
+    );
+    final polygon = campus.polygon;
+    final random = math.Random();
+
+    // Tìm bounding box của polygon
+    double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+    for (final pt in polygon) {
+      if (pt.latitude < minLat) minLat = pt.latitude;
+      if (pt.latitude > maxLat) maxLat = pt.latitude;
+      if (pt.longitude < minLng) minLng = pt.longitude;
+      if (pt.longitude > maxLng) maxLng = pt.longitude;
+    }
+
+    final List<ActiveSpawn> newSpawns = [];
+    final client = SupabaseService.client;
+    final prefix = campusId == 'quang_trung' ? 'adm-qt' : 'adm-hmt';
+    final now = DateTime.now();
+    final expire = now.add(const Duration(hours: 12));
+
+    final coTypes = [
+      CoType.allPokedex().firstWhere((c) => c.id == 'co_tan_sinh_vien'),
+      CoType.allPokedex().firstWhere((c) => c.id == 'co_diem_danh_ho'),
+      CoType.allPokedex().firstWhere((c) => c.id == 'co_chay_diem'),
+      CoType.allPokedex().firstWhere((c) => c.id == 'co_thi_ho'),
+    ];
+
+    int attempts = 0;
+    while (newSpawns.length < count && attempts < count * 30) {
+      attempts++;
+      final lat = minLat + random.nextDouble() * (maxLat - minLat);
+      final lng = minLng + random.nextDouble() * (maxLng - minLng);
+      final candidate = LatLng(lat, lng);
+
+      if (GeoUtils.isWithinCampus(candidate, campus, toleranceMeters: 0)) {
+        final randTypeVal = random.nextDouble();
+        CoType type = coTypes[0]; // 55%
+        if (randTypeVal > 0.97) {
+          type = coTypes[3]; // 3% boss
+        } else if (randTypeVal > 0.83) {
+          type = coTypes[2]; // 14%
+        } else if (randTypeVal > 0.55) {
+          type = coTypes[1]; // 28%
+        }
+
+        final spawnId = '$prefix-${now.millisecondsSinceEpoch % 100000}-${newSpawns.length + 1}';
+        final spawn = ActiveSpawn(
+          id: spawnId,
+          coTypeId: type.id,
+          lat: lat,
+          lng: lng,
+          isActive: true,
+          expiresAt: expire,
+          coType: type,
+        );
+        newSpawns.add(spawn);
+
+        if (client != null) {
+          try {
+            client.from('active_spawns').insert({
+              'co_type_id': type.id,
+              'geom': 'SRID=4326;POINT($lng $lat)',
+              'is_active': true,
+              'expires_at': expire.toIso8601String(),
+            }).catchError((_) {});
+          } catch (_) {}
+        }
+      }
+    }
+
+    // Cập nhật lại danh sách local spawns
+    _localSpawns.removeWhere((s) => campusId == 'quang_trung' ? s.lat > 16.07 : s.lat < 16.07);
+    _localSpawns.addAll(newSpawns);
   }
 
   /// Fetch active spawns from Supabase or fallback to seed data
@@ -88,14 +214,22 @@ class SpawnRepository {
             return s;
           }).toList();
 
-          return _localSpawns.where((s) => s.isActive).toList();
+          final active = _localSpawns.where((s) => s.isActive).toList();
+          if (active.length > maxActiveSpawns) {
+            return active.take(maxActiveSpawns).toList();
+          }
+          return active;
         }
       } catch (e) {
         debugPrint('[SpawnRepository] Supabase query failed: $e. Using local seed.');
       }
     }
 
-    return _localSpawns.where((s) => s.isActive).toList();
+    final fallback = _localSpawns.where((s) => s.isActive).toList();
+    if (fallback.length > maxActiveSpawns) {
+      return fallback.take(maxActiveSpawns).toList();
+    }
+    return fallback;
   }
 
   /// Filter spawns for a specific campus by ID ('quang_trung' or '120_hoang_minh_thao')

@@ -88,9 +88,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
             .maybeSingle();
 
         if (response != null) {
-          state = state.copyWith(
-            profile: UserProfile.fromJson(response),
-          );
+          var p = UserProfile.fromJson(response);
+          final email = user.email?.toLowerCase() ?? '';
+          if (email == 'tdk1902@gmail.com' || email.contains('admin')) {
+            p = p.copyWith(role: 'admin');
+          }
+          state = state.copyWith(profile: p);
         } else {
           // Fallback: Trích xuất trực tiếp từ Google OAuth metadata nếu chưa có record trong bảng
           final email = user.email ?? '';
@@ -100,6 +103,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
               (email.isNotEmpty ? email.split('@').first : 'Sinh viên DTU');
           final studentId = meta['student_id'] as String? ??
               (email.contains('@') ? email.split('@').first : 'DTU-SV');
+          final isMasterAdmin =
+              email.toLowerCase() == 'tdk1902@gmail.com' || email.toLowerCase().contains('admin');
 
           state = state.copyWith(
             profile: UserProfile(
@@ -107,6 +112,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
               studentId: studentId,
               fullName: fullName,
               totalCatches: 0,
+              role: isMasterAdmin ? 'admin' : 'user',
               createdAt: DateTime.now(),
             ),
           );
@@ -116,6 +122,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> reloadProfile() => _loadProfile();
+
+  /// Hỗ trợ Admin chuyển đổi kiểm thử vai trò
+  void toggleAdminRole() {
+    final newRole = state.profile.isAdmin ? 'user' : 'admin';
+    state = state.copyWith(
+      profile: state.profile.copyWith(role: newRole),
+    );
+  }
 
   void recordCatchSuccess(int expEarned) {
     _checkAndResetDaily();
