@@ -185,27 +185,20 @@ class ProfileScreen extends ConsumerWidget {
                     label: 'Lịch sử bắt Cò',
                     onTap: () => comingSoon('Lịch sử bắt Cò'),
                   ),
-                  _MenuTile(
-                    icon: profile.isAdmin
-                        ? Icons.admin_panel_settings_rounded
-                        : Icons.security_rounded,
-                    label: profile.isAdmin
-                        ? 'Chuyển sang xem giao diện Sinh Viên'
-                        : 'Kích hoạt quyền Admin (Kiểm thử)',
-                    onTap: () {
-                      ref.read(authProvider.notifier).toggleAdminRole();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(profile.isAdmin
-                              ? 'Đã chuyển sang giao diện người dùng thường.'
-                              : 'Đã kích hoạt toàn bộ công cụ Quản Trị Viên!'),
-                          backgroundColor: profile.isAdmin
-                              ? GameColors.textMuted
-                              : Colors.amber.shade800,
-                        ),
-                      );
-                    },
-                  ),
+                  if (profile.isAdmin)
+                    _MenuTile(
+                      icon: Icons.admin_panel_settings_rounded,
+                      label: 'Xem thử giao diện Sinh Viên',
+                      onTap: () {
+                        ref.read(authProvider.notifier).toggleAdminRole();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Đã tạm chuyển sang góc nhìn Sinh Viên.'),
+                            backgroundColor: GameColors.textMuted,
+                          ),
+                        );
+                      },
+                    ),
                   _MenuTile(
                     icon: Icons.settings_outlined,
                     label: 'Cài đặt',

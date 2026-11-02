@@ -44,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   bool _isAllowedEmail(String email) {
     final lower = email.trim().toLowerCase();
-    if (lower == 'tdk1902@gmail.com' || lower.contains('admin')) return true;
+    if (lower == 'tdk1902@gmail.com' || lower == 'tranduykhai@dtu.edu.vn') return true;
     return _dtuEmailRegex.hasMatch(lower);
   }
 

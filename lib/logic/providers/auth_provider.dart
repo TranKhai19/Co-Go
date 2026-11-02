@@ -5,6 +5,12 @@ import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
 import '../../data/models/profile.dart';
 
+/// CHỈ DUY NHẤT 2 EMAIL NÀY ĐƯỢC QUYỀN ADMIN:
+const Set<String> _authorizedAdminEmails = {
+  'tdk1902@gmail.com',
+  'tranduykhai@dtu.edu.vn',
+};
+
 class AuthState {
   final UserProfile profile;
   final bool isLoading;
@@ -87,24 +93,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
             .eq('id', userId)
             .maybeSingle();
 
+        final email = user.email?.trim().toLowerCase() ?? '';
+        final isAuthorizedAdmin = _authorizedAdminEmails.contains(email);
+
         if (response != null) {
           var p = UserProfile.fromJson(response);
-          final email = user.email?.toLowerCase() ?? '';
-          if (email == 'tdk1902@gmail.com' || email.contains('admin')) {
-            p = p.copyWith(role: 'admin');
-          }
+          // Tuyệt đối chỉ cấp role 'admin' nếu thuộc 2 email quản trị được chỉ định
+          final effectiveRole = isAuthorizedAdmin ? 'admin' : 'user';
+          p = p.copyWith(role: effectiveRole);
           state = state.copyWith(profile: p);
         } else {
           // Fallback: Trích xuất trực tiếp từ Google OAuth metadata nếu chưa có record trong bảng
-          final email = user.email ?? '';
           final meta = user.userMetadata ?? {};
           final fullName = meta['full_name'] as String? ??
               meta['name'] as String? ??
               (email.isNotEmpty ? email.split('@').first : 'Sinh viên DTU');
           final studentId = meta['student_id'] as String? ??
               (email.contains('@') ? email.split('@').first : 'DTU-SV');
-          final isMasterAdmin =
-              email.toLowerCase() == 'tdk1902@gmail.com' || email.toLowerCase().contains('admin');
 
           state = state.copyWith(
             profile: UserProfile(
@@ -112,7 +117,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
               studentId: studentId,
               fullName: fullName,
               totalCatches: 0,
-              role: isMasterAdmin ? 'admin' : 'user',
+              role: isAuthorizedAdmin ? 'admin' : 'user',
               createdAt: DateTime.now(),
             ),
           );
@@ -123,8 +128,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> reloadProfile() => _loadProfile();
 
-  /// Hỗ trợ Admin chuyển đổi kiểm thử vai trò
+  /// Chỉ cho phép 2 email quản trị viên chuyển đổi góc nhìn kiểm thử
   void toggleAdminRole() {
+    final client = SupabaseService.client;
+    final email = client?.auth.currentUser?.email?.trim().toLowerCase() ?? '';
+    if (!_authorizedAdminEmails.contains(email)) {
+      // Người dùng khác không được phép kích hoạt admin
+      return;
+    }
     final newRole = state.profile.isAdmin ? 'user' : 'admin';
     state = state.copyWith(
       profile: state.profile.copyWith(role: newRole),

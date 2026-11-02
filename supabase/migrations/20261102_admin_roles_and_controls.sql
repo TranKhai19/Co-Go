@@ -9,13 +9,19 @@ ALTER TABLE public.profiles
 ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user' 
 CHECK (role IN ('user', 'admin'));
 
--- Gán quyền admin tự động cho tài khoản quản trị viên của bạn
+-- 1.1 Khởi tạo: Mặc định toàn bộ người dùng là 'user' (Sinh viên)
+UPDATE public.profiles 
+SET role = 'user';
+
+-- 1.2 CHỈ DUY NHẤT 2 TÀI KHOẢN EMAIL NÀY ĐƯỢC CẤP QUYỀN ADMIN:
+-- 1. tdk1902@gmail.com
+-- 2. tranduykhai@dtu.edu.vn
 UPDATE public.profiles 
 SET role = 'admin' 
-WHERE email ILIKE '%tdk1902@gmail.com%' 
-   OR email ILIKE '%admin%';
+WHERE LOWER(email) = 'tdk1902@gmail.com' 
+   OR LOWER(email) = 'tranduykhai@dtu.edu.vn';
 
--- Cập nhật trigger handle_new_user để tự động gán role admin nếu là email quản trị
+-- Cập nhật trigger handle_new_user: Chỉ cấp role 'admin' cho đúng 2 email trên
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER 
 LANGUAGE plpgsql 
@@ -25,8 +31,10 @@ AS $$
 DECLARE
     v_role TEXT := 'user';
 BEGIN
-    IF NEW.email ILIKE '%tdk1902@gmail.com%' OR NEW.email ILIKE '%admin%' THEN
+    IF LOWER(NEW.email) = 'tdk1902@gmail.com' OR LOWER(NEW.email) = 'tranduykhai@dtu.edu.vn' THEN
         v_role := 'admin';
+    ELSE
+        v_role := 'user';
     END IF;
 
     INSERT INTO public.profiles (id, email, full_name, student_id, role)
@@ -39,7 +47,7 @@ BEGIN
     )
     ON CONFLICT (id) DO UPDATE SET
         email = EXCLUDED.email,
-        role = CASE WHEN EXCLUDED.role = 'admin' THEN 'admin' ELSE public.profiles.role END;
+        role = v_role;
     RETURN NEW;
 END;
 $$;
