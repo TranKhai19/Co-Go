@@ -345,23 +345,21 @@ class _LoginScreenState extends State<LoginScreen>
                 width: 110,
                 height: 110,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(26),
                   color: Colors.white,
                   boxShadow: GameColors.softShadow(0.12),
                   border: Border.all(color: Colors.white, width: 3),
                 ),
-                child: ClipOval(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(23),
                   child: Image.asset(
-                    'assets/images/mascot/co_mascot.png',
+                    'assets/images/logo/co_go_logo_square.png',
                     fit: BoxFit.cover,
-                    alignment: const Alignment(0, -0.6),
-                    errorBuilder: (_, __, ___) => Container(
-                      color: const Color(0xFFFFE6E8),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.flutter_dash,
-                        color: GameColors.primary,
-                        size: 46,
+                    errorBuilder: (_, __, ___) => ClipOval(
+                      child: Image.asset(
+                        'assets/images/mascot/co_mascot.png',
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -0.6),
                       ),
                     ),
                   ),

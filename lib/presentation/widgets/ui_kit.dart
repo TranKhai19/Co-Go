@@ -461,11 +461,17 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/images/logo/co_go_logo.png',
+      'assets/images/logo/co_go_logo_square.png',
       width: width,
       height: height,
       fit: fit,
-      errorBuilder: (_, __, ___) => const AppMascot(),
+      errorBuilder: (_, __, ___) => Image.asset(
+        'assets/images/logo/co_go_logo.png',
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => const AppMascot(),
+      ),
     );
   }
 }
