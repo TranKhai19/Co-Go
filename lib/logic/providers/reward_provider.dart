@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/reward.dart';
 import '../../data/repositories/reward_repository.dart';
+import 'auth_provider.dart';
 
 final rewardRepositoryProvider = Provider<RewardRepository>((ref) {
   return RewardRepository();
@@ -28,14 +29,16 @@ class RewardState {
 
 class RewardNotifier extends StateNotifier<RewardState> {
   final RewardRepository _repository;
+  final Ref _ref;
 
-  RewardNotifier(this._repository) : super(const RewardState(isLoading: true)) {
+  RewardNotifier(this._repository, this._ref) : super(const RewardState(isLoading: true)) {
     loadRewards();
   }
 
   Future<void> loadRewards() async {
     state = state.copyWith(isLoading: true);
-    final list = await _repository.fetchRewards();
+    final userId = _ref.read(authProvider).profile.id;
+    final list = await _repository.fetchRewards(userId: userId);
     state = state.copyWith(rewards: list, isLoading: false);
   }
 
@@ -84,7 +87,8 @@ class RewardNotifier extends StateNotifier<RewardState> {
   }
 
   Future<bool> claim(String rewardId) async {
-    final success = await _repository.claimReward(rewardId);
+    final userId = _ref.read(authProvider).profile.id;
+    final success = await _repository.claimReward(rewardId, userId: userId);
     if (success) {
       final updated = state.rewards.map((r) {
         if (r.id == rewardId) {
@@ -101,5 +105,5 @@ class RewardNotifier extends StateNotifier<RewardState> {
 final rewardProvider =
     StateNotifierProvider<RewardNotifier, RewardState>((ref) {
   final repo = ref.watch(rewardRepositoryProvider);
-  return RewardNotifier(repo);
+  return RewardNotifier(repo, ref);
 });

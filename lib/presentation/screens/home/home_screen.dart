@@ -4,10 +4,12 @@ import '../../../core/constants/game_colors.dart';
 import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
 import '../../../logic/providers/auth_provider.dart';
+import '../../../logic/providers/leaderboard_provider.dart';
 import '../../../logic/providers/nav_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../collection/collection_screen.dart';
+import '../leaderboard/leaderboard_screen.dart';
 import '../mission/mission_screen.dart';
 
 /// Màn hình Home (mockup #3): lời chào, banner sự kiện, lối tắt,
@@ -47,9 +49,20 @@ class HomeScreen extends ConsumerWidget {
                   MaterialPageRoute(builder: (_) => const CollectionScreen()),
                 ),
                 onVoucher: () => goTab(NavTab.rewards),
+                onLeaderboard: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+                ),
                 onMission: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const MissionScreen()),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _LeaderboardBannerCard(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
                 ),
               ),
               const SizedBox(height: 24),
@@ -254,12 +267,14 @@ class _QuickActions extends StatelessWidget {
   final VoidCallback onMap;
   final VoidCallback onCollection;
   final VoidCallback onVoucher;
+  final VoidCallback onLeaderboard;
   final VoidCallback onMission;
 
   const _QuickActions({
     required this.onMap,
     required this.onCollection,
     required this.onVoucher,
+    required this.onLeaderboard,
     required this.onMission,
   });
 
@@ -269,6 +284,7 @@ class _QuickActions extends StatelessWidget {
       (Icons.location_on_outlined, 'Bản đồ', const Color(0xFF3B82F6), onMap),
       (Icons.checkroom_rounded, 'Collection', const Color(0xFF22C55E), onCollection),
       (Icons.confirmation_number_outlined, 'Voucher', const Color(0xFFF59E0B), onVoucher),
+      (Icons.emoji_events_outlined, 'Xếp hạng', const Color(0xFFE11D48), onLeaderboard),
       (Icons.card_giftcard_rounded, 'Nhiệm vụ', GameColors.primary, onMission),
     ];
     return Row(
@@ -279,20 +295,20 @@ class _QuickActions extends StatelessWidget {
           child: Column(
             children: [
               Container(
-                width: 60,
-                height: 60,
+                width: 58,
+                height: 58,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   boxShadow: GameColors.softShadow(),
                 ),
-                child: Icon(it.$1, color: it.$3, size: 28),
+                child: Icon(it.$1, color: it.$3, size: 26),
               ),
               const SizedBox(height: 6),
               Text(
                 it.$2,
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: GameColors.text,
                 ),
@@ -301,6 +317,72 @@ class _QuickActions extends StatelessWidget {
           ),
         );
       }).toList(),
+    );
+  }
+}
+
+class _LeaderboardBannerCard extends ConsumerWidget {
+  final VoidCallback onTap;
+
+  const _LeaderboardBannerCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lbState = ref.watch(leaderboardProvider);
+    final topEntry = lbState.entries.isNotEmpty ? lbState.entries.first : null;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFDE68A), width: 1.2),
+          boxShadow: GameColors.softShadow(0.06),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.emoji_events_rounded, color: Color(0xFFD97706), size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Bảng Xếp Hạng DTU',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: GameColors.text,
+                    ),
+                  ),
+                  Text(
+                    topEntry != null
+                        ? 'Top 1: ${topEntry.fullName} (${topEntry.totalCatches} Cò)'
+                        : 'Xem bảng vinh danh thợ săn Cò DTU',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: GameColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: GameColors.textMuted),
+          ],
+        ),
+      ),
     );
   }
 }

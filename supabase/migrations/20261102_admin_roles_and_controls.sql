@@ -313,3 +313,67 @@ BEGIN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.active_spawns;
     END IF;
 END $$;
+
+-- ================================================================
+-- 8. THÀNH TÍCH NGƯỜI CHƠI (USER_REWARDS) & BẢNG XẾP HẠNG LEADERBOARD
+-- ================================================================
+
+-- 8.1 Bảng user_rewards: Lưu vết các voucher/vật phẩm từng người chơi đã nhận
+CREATE TABLE IF NOT EXISTS public.user_rewards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    reward_id TEXT NOT NULL,
+    claimed_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(user_id, reward_id)
+);
+
+ALTER TABLE public.user_rewards ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users read own rewards" ON public.user_rewards;
+CREATE POLICY "Users read own rewards" ON public.user_rewards 
+    FOR SELECT TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users claim rewards" ON public.user_rewards;
+CREATE POLICY "Users claim rewards" ON public.user_rewards 
+    FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+
+GRANT ALL ON public.user_rewards TO authenticated;
+
+-- 8.2 Quyền đọc profiles công khai cho Bảng Xếp Hạng (Leaderboard)
+DROP POLICY IF EXISTS "Public read profiles for leaderboard" ON public.profiles;
+CREATE POLICY "Public read profiles for leaderboard" ON public.profiles 
+    FOR SELECT TO anon, authenticated USING (true);
+
+-- 8.3 RPC: get_leaderboard() - Bảng vàng thợ săn Cò DTU
+CREATE OR REPLACE FUNCTION public.get_leaderboard()
+RETURNS TABLE (
+    id UUID,
+    full_name TEXT,
+    student_id TEXT,
+    total_catches INT,
+    vouchers_unlocked INT,
+    role TEXT,
+    created_at TIMESTAMPTZ
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT 
+        p.id,
+        COALESCE(p.full_name, split_part(p.email, '@', 1), 'Sinh viên DTU') as full_name,
+        COALESCE(p.student_id, 'DTU-SV') as student_id,
+        COALESCE(p.total_catches, 0)::INT as total_catches,
+        (
+            SELECT COUNT(*)::INT 
+            FROM public.rewards r 
+            WHERE r.is_active = true AND r.required_catches <= COALESCE(p.total_catches, 0)
+        ) as vouchers_unlocked,
+        p.role,
+        p.created_at
+    FROM public.profiles p
+    ORDER BY p.total_catches DESC, p.created_at ASC
+    LIMIT 100;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_leaderboard TO anon, authenticated;
+

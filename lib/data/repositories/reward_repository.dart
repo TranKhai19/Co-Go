@@ -43,13 +43,27 @@ class RewardRepository {
     }
   }
 
-  /// Fetch rewards list from Supabase or fallback to cache
-  Future<List<RewardMilestone>> fetchRewards() async {
+  /// Fetch rewards list from Supabase or fallback to cache, enriched with user's claimed status
+  Future<List<RewardMilestone>> fetchRewards({String? userId}) async {
     if (!_isCacheLoaded) {
       await _loadFromCache();
     }
 
     final client = SupabaseService.client;
+    final currentUid = userId ?? client?.auth.currentUser?.id;
+    final userClaimedIds = <String>{};
+
+    // Đọc các voucher đã nhận từ SharedPreferences của người dùng
+    if (currentUid != null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final localList = prefs.getStringList('claimed_rewards_$currentUid') ?? [];
+        userClaimedIds.addAll(localList);
+      } catch (_) {}
+    }
+
+    List<RewardMilestone> baseRewards = _localRewards;
+
     if (client != null) {
       try {
         final response = await client
@@ -65,13 +79,32 @@ class RewardRepository {
           _localRewards = list;
           _isCacheLoaded = true;
           await _saveToCache();
-          return list;
+          baseRewards = list;
         }
       } catch (e) {
         debugPrint('[RewardRepository] Supabase rewards fetch error: $e');
       }
+
+      // Đọc từ bảng user_rewards trong Supabase
+      if (currentUid != null) {
+        try {
+          final claimedRes = await client
+              .from('user_rewards')
+              .select('reward_id')
+              .eq('user_id', currentUid);
+
+          for (final r in claimedRes) {
+            final rid = r['reward_id']?.toString();
+            if (rid != null) userClaimedIds.add(rid);
+          }
+        } catch (_) {}
+      }
     }
-    return _localRewards;
+
+    return baseRewards.map((r) {
+      final isUserClaimed = userClaimedIds.contains(r.id);
+      return r.copyWith(isClaimed: isUserClaimed);
+    }).toList();
   }
 
   /// Thêm voucher/phần thưởng mới (Admin)
@@ -163,17 +196,32 @@ class RewardRepository {
     return true;
   }
 
-  /// Mark reward as claimed
-  Future<bool> claimReward(String rewardId) async {
+  /// Mark reward as claimed by a specific user
+  Future<bool> claimReward(String rewardId, {String? userId}) async {
     final client = SupabaseService.client;
-    if (client != null) {
+    final currentUid = userId ?? client?.auth.currentUser?.id;
+
+    if (currentUid != null) {
+      // 1. Lưu local cache theo user
       try {
-        await client.from('rewards').update({
-          'is_claimed': true,
-          'claimed_at': DateTime.now().toIso8601String(),
-        }).eq('id', rewardId);
-      } catch (e) {
-        debugPrint('[RewardRepository] Supabase claim update error: $e');
+        final prefs = await SharedPreferences.getInstance();
+        final key = 'claimed_rewards_$currentUid';
+        final list = (prefs.getStringList(key) ?? []).toSet();
+        list.add(rewardId);
+        await prefs.setStringList(key, list.toList());
+      } catch (_) {}
+
+      // 2. Lưu vào Supabase bảng user_rewards
+      if (client != null) {
+        try {
+          await client.from('user_rewards').upsert({
+            'user_id': currentUid,
+            'reward_id': rewardId,
+            'claimed_at': DateTime.now().toIso8601String(),
+          });
+        } catch (e) {
+          debugPrint('[RewardRepository] Supabase user_rewards claim error: $e');
+        }
       }
     }
 

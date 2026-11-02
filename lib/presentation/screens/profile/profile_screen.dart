@@ -5,6 +5,7 @@ import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/reward_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../collection/collection_screen.dart';
+import '../leaderboard/leaderboard_screen.dart';
 import '../mission/mission_screen.dart';
 
 /// Màn hình Cá nhân (mockup #12).
@@ -205,6 +206,17 @@ class ProfileScreen extends ConsumerWidget {
                       context,
                       MaterialPageRoute(
                           builder: (_) => const MissionScreen()),
+                    ),
+                  ),
+                  _MenuTile(
+                    icon: Icons.leaderboard_rounded,
+                    label: 'Bảng Xếp Hạng DTU',
+                    subtitle: 'Xem vị trí của bạn trong bảng vàng toàn trường',
+                    iconColor: const Color(0xFFE11D48),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const LeaderboardScreen()),
                     ),
                   ),
                   _MenuTile(
