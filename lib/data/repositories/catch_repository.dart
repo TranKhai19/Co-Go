@@ -9,6 +9,7 @@ import '../models/active_spawn.dart';
 class CatchResult {
   final bool success;
   final bool fled;
+  final bool isAlreadyCaughtByOther;
   final String message;
   final String? coName;
   final String? coType;
@@ -16,6 +17,7 @@ class CatchResult {
   const CatchResult({
     required this.success,
     this.fled = false,
+    this.isAlreadyCaughtByOther = false,
     required this.message,
     this.coName,
     this.coType,
@@ -25,6 +27,7 @@ class CatchResult {
     return CatchResult(
       success: json['success'] as bool? ?? false,
       fled: json['fled'] as bool? ?? false,
+      isAlreadyCaughtByOther: json['is_already_caught'] as bool? ?? false,
       message: json['message'] as String? ?? '',
       coName: json['co_name'] as String?,
       coType: json['co_type'] as String?,
@@ -114,12 +117,80 @@ class CatchRepository {
     }
 
     // =========================================================================
-    // BẮT THÀNH CÔNG: LƯU VÀO SUPABASE (Bảng user_catches & profiles)
+    // CƠ CHẾ ĐUA BẮT REALTIME (Ai nhanh tay hơn người đó được)
+    // Atomic Claim: Chỉ người gửi lệnh thành công đầu tiên mới bắt được Cò
     // =========================================================================
     if (client != null) {
       final user = client.auth.currentUser;
       if (user != null) {
-        // 1. Lưu vào bảng user_catches (nhật ký và bộ sưu tập)
+        bool claimSuccessful = false;
+        bool alreadyCaught = false;
+
+        // 1. Thử claim qua RPC 'claim_spawn' trước (nguyên tử tuyệt đối)
+        try {
+          final dynamic rpcRes = await client.rpc('claim_spawn', params: {
+            'p_spawn_id': spawn.id,
+            'p_user_lat': userLat,
+            'p_user_lng': userLng,
+          });
+
+          if (rpcRes is Map) {
+            if (rpcRes['is_already_caught'] == true) {
+              alreadyCaught = true;
+            } else if (rpcRes['success'] == true) {
+              claimSuccessful = true;
+            }
+          }
+        } catch (rpcErr) {
+          debugPrint('[CatchRepository] claim_spawn RPC chưa sẵn sàng ($rpcErr), chuyển sang atomic query...');
+        }
+
+        if (alreadyCaught) {
+          return CatchResult(
+            success: false,
+            fled: true,
+            isAlreadyCaughtByOther: true,
+            message: 'Bé $coName vừa bị một sinh viên khác nhanh tay bắt mất rồi!',
+            coName: coName,
+            coType: spawn.coTypeId,
+          );
+        }
+
+        // 2. Nếu RPC chưa có hoặc không áp dụng, dùng atomic update trực tiếp trên active_spawns:
+        if (!claimSuccessful) {
+          try {
+            final List<dynamic> claimList = await client
+                .from('active_spawns')
+                .update({
+                  'is_active': false,
+                  'caught_by': user.id,
+                  'caught_at': DateTime.now().toIso8601String(),
+                })
+                .eq('id', spawn.id)
+                .eq('is_active', true)
+                .select('id');
+
+            if (claimList.isEmpty) {
+              // 0 dòng được update => Người chơi khác đã bắt trước trong tích tắc!
+              return CatchResult(
+                success: false,
+                fled: true,
+                isAlreadyCaughtByOther: true,
+                message: 'Bé $coName vừa bị một sinh viên khác nhanh tay bắt mất rồi!',
+                coName: coName,
+                coType: spawn.coTypeId,
+              );
+            }
+            claimSuccessful = true;
+          } catch (e) {
+            debugPrint('[CatchRepository] Lỗi atomic update active_spawns: $e');
+            // Mock / Local mode: Cho phép tiếp tục
+            claimSuccessful = true;
+          }
+        }
+
+        // 3. Sau khi đã giành chiến thắng (claimSuccessful == true):
+        // Lưu vào bảng user_catches
         try {
           await client.from('user_catches').insert({
             'user_id': user.id,
@@ -129,22 +200,10 @@ class CatchRepository {
             'lng': userLng,
             'caught_at': DateTime.now().toIso8601String(),
           });
-          debugPrint('[CatchRepository] Đã lưu lượt bắt thành công vào Supabase user_catches (${spawn.coTypeId})');
-        } catch (e) {
-          debugPrint('[CatchRepository] Lỗi ghi user_catches: $e. Thử qua RPC catch_co...');
-          try {
-            await client.rpc('catch_co', params: {
-              'p_spawn_id': spawn.id,
-              'p_user_lat': userLat,
-              'p_user_lng': userLng,
-              'p_catch_bonus': 0.95,
-            });
-          } catch (rpcErr) {
-            debugPrint('[CatchRepository] RPC catch_co fallback error: $rpcErr');
-          }
-        }
+          debugPrint('[CatchRepository] Đã ghi nhận chiến thắng bắt Cò ${spawn.coTypeId}');
+        } catch (_) {}
 
-        // 2. Đồng bộ tăng total_catches trong bảng profiles
+        // 4. Tăng total_catches trong profiles
         try {
           final profileRes = await client
               .from('profiles')
@@ -157,17 +216,19 @@ class CatchRepository {
             'total_catches': currentCatches + 1,
             'updated_at': DateTime.now().toIso8601String(),
           }).eq('id', user.id);
-          debugPrint('[CatchRepository] Đã cập nhật profiles.total_catches = ${currentCatches + 1}');
-        } catch (e) {
-          debugPrint('[CatchRepository] Lỗi cập nhật profiles: $e');
-        }
+        } catch (_) {}
 
-        // 3. Đánh dấu spawn không còn active trên server nếu tồn tại
+        // 5. Phát broadcast Realtime siêu tốc để máy sinh viên khác lập tức thấy Cò biến mất
         try {
-          await client
-              .from('active_spawns')
-              .update({'is_active': false})
-              .eq('id', spawn.id);
+          final broadcastChannel = client.channel('spawns_realtime');
+          await broadcastChannel.sendBroadcastMessage(
+            event: 'co_caught',
+            payload: {
+              'spawn_id': spawn.id,
+              'catcher_id': user.id,
+              'co_name': coName,
+            },
+          );
         } catch (_) {}
       }
     }

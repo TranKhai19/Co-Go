@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
 import '../../data/models/active_spawn.dart';
 import '../../data/repositories/spawn_repository.dart';
@@ -35,9 +38,70 @@ class SpawnState {
 class SpawnNotifier extends StateNotifier<SpawnState> {
   final SpawnRepository _repository;
   final Ref _ref;
+  RealtimeChannel? _realtimeChannel;
 
   SpawnNotifier(this._repository, this._ref) : super(const SpawnState(isLoading: true)) {
     loadSpawns();
+    _subscribeRealtimeSpawns();
+  }
+
+  void _subscribeRealtimeSpawns() {
+    final client = SupabaseService.client;
+    if (client == null) return;
+
+    try {
+      _realtimeChannel = client.channel('spawns_realtime');
+
+      // 1. Broadcast sự kiện co_caught (siêu tốc độ giữa các máy sinh viên)
+      _realtimeChannel?.onBroadcast(
+        event: 'co_caught',
+        callback: (payload) {
+          final spawnId = payload['spawn_id'] as String?;
+          if (spawnId != null) {
+            debugPrint('[RealtimeSpawn] Nhận broadcast Cò đã bị bắt: $spawnId');
+            removeCaughtSpawn(spawnId);
+          }
+        },
+      );
+
+      // 2. Lắng nghe thay đổi trực tiếp từ database Postgres (PostgresChangeEvent)
+      _realtimeChannel?.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'active_spawns',
+        callback: (payload) {
+          final newRecord = payload.newRecord;
+          final eventType = payload.eventType;
+
+          if (eventType == PostgresChangeEvent.delete) {
+            final oldId = payload.oldRecord['id'] as String?;
+            if (oldId != null) {
+              removeCaughtSpawn(oldId);
+            }
+          } else if (newRecord.isNotEmpty) {
+            final id = newRecord['id'] as String?;
+            final isActive = newRecord['is_active'] as bool?;
+            if (id != null && isActive == false) {
+              debugPrint('[RealtimeSpawn] Database sync Cò đã hết active: $id');
+              removeCaughtSpawn(id);
+            } else if (id != null && isActive == true) {
+              // Cò mới xuất hiện hoặc được admin spawn lại
+              loadSpawns();
+            }
+          }
+        },
+      );
+
+      _realtimeChannel?.subscribe();
+    } catch (e) {
+      debugPrint('[RealtimeSpawn] Lỗi đăng ký Realtime Spawns: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _realtimeChannel?.unsubscribe();
+    super.dispose();
   }
 
   Future<void> loadSpawns() async {

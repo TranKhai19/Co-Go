@@ -457,10 +457,16 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
         message: result.message,
       );
     } else {
+      if (result.isAlreadyCaughtByOther) {
+        ref.read(spawnProvider.notifier).removeCaughtSpawn(widget.spawn.id);
+      }
       _showFeedbackDialog(
         success: false,
         fled: result.fled,
-        title: result.fled ? 'CÒ TẨU THOÁT!' : 'THẤT BẠI',
+        isAlreadyCaughtByOther: result.isAlreadyCaughtByOther,
+        title: result.isAlreadyCaughtByOther
+            ? 'CHẬM TAY MẤT RỒI!'
+            : (result.fled ? 'CÒ TẨU THOÁT!' : 'THẤT BẠI'),
         message: result.message,
       );
     }
@@ -469,6 +475,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
   void _showFeedbackDialog({
     required bool success,
     required bool fled,
+    bool isAlreadyCaughtByOther = false,
     required String title,
     required String message,
   }) {
@@ -485,11 +492,41 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (isAlreadyCaughtByOther) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt, size: 15, color: Color(0xFFD97706)),
+                        SizedBox(width: 4),
+                        Text(
+                          'Đua tốc độ Realtime',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Text(
-                  success ? 'Bắt thành công!' : (fled ? 'Cò tẩu thoát!' : 'Thất bại'),
+                  title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: success ? GameColors.primary : GameColors.warningRed,
+                    color: success
+                        ? GameColors.primary
+                        : (isAlreadyCaughtByOther
+                            ? const Color(0xFFD97706)
+                            : GameColors.warningRed),
                     fontWeight: FontWeight.w900,
                     fontSize: 22,
                   ),
@@ -593,7 +630,9 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                 ],
 
                 PrimaryButton(
-                  label: success ? 'Xác nhận' : 'Quay về bản đồ',
+                  label: success
+                      ? 'Xác nhận'
+                      : (isAlreadyCaughtByOther ? 'Tìm chú Cò khác' : 'Quay về bản đồ'),
                   onPressed: () {
                     Navigator.of(ctx).pop();
                     Navigator.of(context).pop();
@@ -689,6 +728,23 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
     final ringProgress = _ringController.value;
     final ringRadius = _coRadius * (0.8 + ringProgress * 1.4);
+
+    // Lắng nghe Realtime: Nếu sinh viên khác nhanh tay bắt mất con Cò này trước
+    ref.listen<SpawnState>(spawnProvider, (previous, next) {
+      if (!_hasResult && !_isProcessingCatch) {
+        final stillActive = next.spawns.any((s) => s.id == widget.spawn.id);
+        if (!stillActive && mounted) {
+          _hasResult = true;
+          _showFeedbackDialog(
+            success: false,
+            fled: true,
+            isAlreadyCaughtByOther: true,
+            title: 'CHẬM TAY MẤT RỒI!',
+            message: 'Bé ${coType?.name ?? 'Cò'} vừa bị một sinh viên khác nhanh tay bắt mất rồi!',
+          );
+        }
+      }
+    });
 
     return Scaffold(
       backgroundColor: GameColors.background,

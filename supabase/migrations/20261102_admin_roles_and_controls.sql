@@ -198,11 +198,21 @@ CREATE POLICY "Admin manage rewards" ON public.rewards
 GRANT SELECT ON public.rewards TO anon, authenticated;
 GRANT ALL ON public.rewards TO authenticated;
 
--- 6.4 active_spawns: Admin có thể thêm/xóa/giới hạn spawns
+-- 6.4 active_spawns: Admin có thể thêm/xóa/giới hạn spawns, Người chơi có quyền claim bắt Cò
 ALTER TABLE public.active_spawns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.active_spawns 
+ADD COLUMN IF NOT EXISTS caught_by UUID REFERENCES public.profiles(id),
+ADD COLUMN IF NOT EXISTS caught_at TIMESTAMPTZ;
+
 DROP POLICY IF EXISTS "Public read active spawns" ON public.active_spawns;
 CREATE POLICY "Public read active spawns" ON public.active_spawns 
     FOR SELECT TO public USING (true);
+
+DROP POLICY IF EXISTS "Players claim active spawns" ON public.active_spawns;
+CREATE POLICY "Players claim active spawns" ON public.active_spawns 
+    FOR UPDATE TO authenticated 
+    USING (is_active = true)
+    WITH CHECK (is_active = false);
 
 DROP POLICY IF EXISTS "Admin manage active spawns" ON public.active_spawns;
 CREATE POLICY "Admin manage active spawns" ON public.active_spawns 
@@ -213,7 +223,66 @@ CREATE POLICY "Admin manage active spawns" ON public.active_spawns
 GRANT SELECT ON public.active_spawns TO anon, authenticated;
 GRANT ALL ON public.active_spawns TO authenticated;
 
--- 7. CẬP NHẬT REALTIME PUBLICATION (Đồng bộ đa giác khuôn viên cho mọi người dùng)
+-- 6.5 RPC: Đua tốc độ bắt Cò Realtime (Atomic Claim Contest)
+CREATE OR REPLACE FUNCTION public.claim_spawn(
+    p_spawn_id TEXT,
+    p_user_lat DOUBLE PRECISION DEFAULT NULL,
+    p_user_lng DOUBLE PRECISION DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_user_id UUID := auth.uid();
+    v_updated_count INT;
+    v_co_type_id TEXT;
+BEGIN
+    IF v_user_id IS NULL THEN
+        RETURN jsonb_build_object('success', false, 'reason', 'unauthenticated', 'message', 'Vui lòng đăng nhập!');
+    END IF;
+
+    -- Khóa và claim nguyên tử: Chỉ người đầu tiên thực hiện khi is_active = true mới thành công
+    UPDATE public.active_spawns
+    SET is_active = false,
+        caught_by = v_user_id,
+        caught_at = NOW()
+    WHERE id = p_spawn_id AND is_active = true
+    RETURNING co_type_id INTO v_co_type_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        -- Đã có một sinh viên khác nhanh tay bắt trước đó tích tắc
+        RETURN jsonb_build_object(
+            'success', false, 
+            'is_already_caught', true, 
+            'message', 'Bé Cò vừa bị một sinh viên khác nhanh tay bắt mất rồi!'
+        );
+    END IF;
+
+    -- Thêm vào lịch sử bắt của người chơi
+    INSERT INTO public.user_catches (user_id, co_type_id, spawn_id, lat, lng, caught_at)
+    VALUES (v_user_id, v_co_type_id, p_spawn_id, p_user_lat, p_user_lng, NOW());
+
+    -- Tăng tổng số Cò đã bắt
+    UPDATE public.profiles
+    SET total_catches = COALESCE(total_catches, 0) + 1,
+        updated_at = NOW()
+    WHERE id = v_user_id;
+
+    RETURN jsonb_build_object(
+        'success', true, 
+        'is_already_caught', false,
+        'co_type_id', v_co_type_id, 
+        'message', 'Chúc mừng! Bạn đã nhanh tay bắt được Cò!'
+    );
+END;
+$$;
+GRANT EXECUTE ON FUNCTION public.claim_spawn TO authenticated;
+
+-- 7. CẬP NHẬT REALTIME PUBLICATION (Đồng bộ đa giác khuôn viên, quà tặng & Cò biến mất siêu tốc)
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -235,5 +304,12 @@ BEGIN
         WHERE pubname = 'supabase_realtime' AND tablename = 'rewards'
     ) THEN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.rewards;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables 
+        WHERE pubname = 'supabase_realtime' AND tablename = 'active_spawns'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.active_spawns;
     END IF;
 END $$;
