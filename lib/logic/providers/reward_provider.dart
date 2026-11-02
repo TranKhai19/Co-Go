@@ -57,6 +57,21 @@ class RewardNotifier extends StateNotifier<RewardState> {
     return success;
   }
 
+  /// Bật / Tắt trạng thái kích hoạt hiển thị của voucher (Admin)
+  Future<bool> toggleRewardActive(String rewardId, bool isActive) async {
+    final success = await _repository.toggleRewardActive(rewardId, isActive);
+    if (success) {
+      final updated = state.rewards.map((r) {
+        if (r.id == rewardId) {
+          return r.copyWith(isActive: isActive);
+        }
+        return r;
+      }).toList();
+      state = state.copyWith(rewards: updated);
+    }
+    return success;
+  }
+
   /// Xóa voucher (Admin)
   Future<bool> removeReward(String rewardId) async {
     final success = await _repository.deleteReward(rewardId);

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
@@ -39,6 +40,14 @@ class SpawnRepository {
   }
 
   Future<void> _loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedLimit = prefs.getInt('co_go_max_active_spawns');
+      if (cachedLimit != null && cachedLimit > 0) {
+        maxActiveSpawns = cachedLimit;
+      }
+    } catch (_) {}
+
     final client = SupabaseService.client;
     if (client != null) {
       try {
@@ -46,16 +55,21 @@ class SpawnRepository {
         if (row != null && row['value'] != null) {
           final val = (row['value'] as num?)?.toInt() ?? int.tryParse(row['value'].toString());
           if (val != null && val > 0) {
-            maxActiveSpawns = val;
+            maxActiveSpawns = val.clamp(5, 200);
           }
         }
       } catch (_) {}
     }
   }
 
-  /// Cập nhật giới hạn số lượng Cò xuất hiện tối đa (Admin)
+  /// Cập nhật giới hạn số lượng Cò xuất hiện tối đa (Admin, hỗ trợ lên tới 200 con)
   Future<void> setMaxSpawnsLimit(int limit) async {
-    maxActiveSpawns = limit.clamp(1, 100);
+    maxActiveSpawns = limit.clamp(5, 200);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('co_go_max_active_spawns', maxActiveSpawns);
+    } catch (_) {}
+
     final client = SupabaseService.client;
     if (client != null) {
       try {
@@ -84,7 +98,9 @@ class SpawnRepository {
   }
 
   /// Tái tạo và rải Cò ngẫu nhiên bên trong khuôn viên trường (Admin)
-  Future<void> adminRespawnForCampus(String campusId, int count) async {
+  /// - [count]: Số lượng Cò cần sinh (do Admin tùy chỉnh)
+  /// - [clearExisting]: Nếu true thì dọn Cò cũ của cơ sở trước khi sinh mới, nếu false thì sinh thêm vào
+  Future<void> adminRespawnForCampus(String campusId, int count, {bool clearExisting = true}) async {
     final campus = AppConfig.campuses.firstWhere(
       (c) => c.id == campusId,
       orElse: () => AppConfig.campuses.first,
@@ -115,7 +131,7 @@ class SpawnRepository {
     ];
 
     int attempts = 0;
-    while (newSpawns.length < count && attempts < count * 30) {
+    while (newSpawns.length < count && attempts < count * 40) {
       attempts++;
       final lat = minLat + random.nextDouble() * (maxLat - minLat);
       final lng = minLng + random.nextDouble() * (maxLng - minLng);
@@ -157,8 +173,9 @@ class SpawnRepository {
       }
     }
 
-    // Cập nhật lại danh sách local spawns
-    _localSpawns.removeWhere((s) => campusId == 'quang_trung' ? s.lat > 16.07 : s.lat < 16.07);
+    if (clearExisting) {
+      _localSpawns.removeWhere((s) => campusId == 'quang_trung' ? s.lat > 16.07 : s.lat < 16.07);
+    }
     _localSpawns.addAll(newSpawns);
   }
 

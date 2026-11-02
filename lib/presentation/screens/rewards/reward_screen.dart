@@ -33,6 +33,11 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
         .where((r) => r.category == targetCategory)
         .toList();
 
+    // Sinh viên bình thường: CHỈ hiển thị voucher đang kích hoạt (r.isActive == true)
+    if (!isAdmin) {
+      filtered = filtered.where((r) => r.isActive).toList();
+    }
+
     if (_onlyAvailable) {
       filtered = filtered
           .where((r) => r.isUnlocked(userCatches) && !r.isClaimed)
@@ -171,6 +176,7 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
                   onRedeem: () => _openClaim(reward),
                   onEdit: () => _openAdminVoucherEditor(context, reward),
                   onDelete: () => _confirmDeleteReward(context, reward),
+                  onToggleActive: () => _toggleRewardActive(reward),
                 ),
               ),
           ],
@@ -184,6 +190,24 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
       context: context,
       builder: (_) => AdminVoucherDialog(reward: reward),
     );
+  }
+
+  void _toggleRewardActive(RewardMilestone reward) async {
+    final nextState = !reward.isActive;
+    final success = await ref
+        .read(rewardProvider.notifier)
+        .toggleRewardActive(reward.id, nextState);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(nextState
+              ? 'Đã BẬT xuất hiện voucher "${reward.title}" cho sinh viên!'
+              : 'Đã TẠM ẨN voucher "${reward.title}".'),
+          backgroundColor: nextState ? GameColors.primary : GameColors.textMuted,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _confirmDeleteReward(BuildContext context, RewardMilestone reward) {
@@ -321,6 +345,7 @@ class _RewardCard extends StatelessWidget {
   final VoidCallback onRedeem;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onToggleActive;
 
   const _RewardCard({
     required this.reward,
@@ -329,6 +354,7 @@ class _RewardCard extends StatelessWidget {
     required this.onRedeem,
     this.onEdit,
     this.onDelete,
+    this.onToggleActive,
   });
 
   IconData get _icon {
@@ -376,13 +402,35 @@ class _RewardCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (isAdmin && !reward.isActive)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.grey.withOpacity(0.4)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.visibility_off_rounded, size: 12, color: Colors.grey),
+                        SizedBox(width: 4),
+                        Text(
+                          'TẠM ẨN (CHƯA XUẤT HIỆN)',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                  ),
                 Text(
                   reward.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14.5,
+                    color: (isAdmin && !reward.isActive) ? GameColors.textMuted : GameColors.text,
                   ),
                 ),
                 if (reward.description.isNotEmpty) ...[
@@ -450,6 +498,33 @@ class _RewardCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Nút bật/tắt kích hoạt hiển thị cho sinh viên
+                    Tooltip(
+                      message: reward.isActive ? 'Đang bật (Chạm để ẩn)' : 'Đang ẩn (Chạm để bật)',
+                      child: InkWell(
+                        onTap: onToggleActive,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: reward.isActive
+                                ? GameColors.primary.withOpacity(0.12)
+                                : Colors.grey.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            reward.isActive
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                            size: 16,
+                            color: reward.isActive
+                                ? GameColors.primary
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     InkWell(
                       onTap: onEdit,
                       borderRadius: BorderRadius.circular(8),

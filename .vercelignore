@@ -1,0 +1,14 @@
+.git
+.dart_tool
+.gradle
+android
+ios
+linux
+windows
+macos
+test
+supabase
+build/app
+build/ios
+*.apk
+*.aab

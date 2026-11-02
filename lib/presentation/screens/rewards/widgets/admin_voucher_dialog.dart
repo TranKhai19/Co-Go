@@ -20,6 +20,7 @@ class _AdminVoucherDialogState extends ConsumerState<AdminVoucherDialog> {
   late final TextEditingController _catchesController;
   late final TextEditingController _codeController;
   late String _category;
+  late bool _isActive;
   bool _isSaving = false;
 
   @override
@@ -31,6 +32,7 @@ class _AdminVoucherDialogState extends ConsumerState<AdminVoucherDialog> {
     _catchesController = TextEditingController(text: (r?.requiredCatches ?? 5).toString());
     _codeController = TextEditingController(text: r?.voucherCode ?? 'DTU-${DateTime.now().millisecondsSinceEpoch % 10000}');
     _category = r?.category ?? 'voucher';
+    _isActive = r?.isActive ?? true;
   }
 
   @override
@@ -62,6 +64,7 @@ class _AdminVoucherDialogState extends ConsumerState<AdminVoucherDialog> {
       voucherCode: code,
       category: _category,
       isClaimed: widget.reward?.isClaimed ?? false,
+      isActive: _isActive,
       claimedBy: widget.reward?.claimedBy,
       claimedAt: widget.reward?.claimedAt,
     );
@@ -196,6 +199,43 @@ class _AdminVoucherDialogState extends ConsumerState<AdminVoucherDialog> {
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) => v == null || v.trim().isEmpty ? 'Nhập mã code' : null,
+                ),
+                const SizedBox(height: 12),
+
+                // Trạng thái kích hoạt hiển thị cho người chơi
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _isActive
+                        ? GameColors.primary.withOpacity(0.08)
+                        : Colors.grey.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _isActive
+                          ? GameColors.primary.withOpacity(0.3)
+                          : Colors.grey.withOpacity(0.3),
+                    ),
+                  ),
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: GameColors.primary,
+                    title: Text(
+                      _isActive ? 'Đang kích hoạt xuất hiện' : 'Đang tạm ẩn (Không xuất hiện)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: _isActive ? GameColors.primary : GameColors.textMuted,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _isActive
+                          ? 'Voucher này sẽ hiển thị trong kho quà để người chơi đổi.'
+                          : 'Voucher bị ẩn, người chơi không thể thấy và không thể đổi.',
+                      style: const TextStyle(fontSize: 11.5, color: GameColors.textMuted),
+                    ),
+                    value: _isActive,
+                    onChanged: (val) => setState(() => _isActive = val),
+                  ),
                 ),
                 const SizedBox(height: 20),
 

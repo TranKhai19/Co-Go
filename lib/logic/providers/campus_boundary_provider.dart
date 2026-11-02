@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
+import '../../core/config/supabase_client.dart';
 import '../../data/repositories/campus_boundary_repository.dart';
 
 final campusBoundaryRepoProvider = Provider<CampusBoundaryRepository>((ref) {
@@ -46,6 +48,7 @@ class BoundaryState {
 
 class BoundaryNotifier extends StateNotifier<BoundaryState> {
   final CampusBoundaryRepository _repo;
+  RealtimeChannel? _realtimeChannel;
 
   BoundaryNotifier(this._repo)
       : super(BoundaryState(
@@ -55,6 +58,53 @@ class BoundaryNotifier extends StateNotifier<BoundaryState> {
           },
         )) {
     loadBoundaries();
+    _subscribeRealtime();
+  }
+
+  void _subscribeRealtime() {
+    final client = SupabaseService.client;
+    if (client == null) return;
+
+    try {
+      _realtimeChannel = client
+          .channel('public:campus_boundaries')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'campus_boundaries',
+            callback: (payload) {
+              final newRecord = payload.newRecord;
+              final id = newRecord['id'] as String?;
+              final rawPoly = newRecord['polygon'];
+              if (id != null && rawPoly is List) {
+                final List<LatLng> pts = [];
+                for (final p in rawPoly) {
+                  if (p is List && p.length >= 2) {
+                    final lat = (p[0] as num).toDouble();
+                    final lng = (p[1] as num).toDouble();
+                    pts.add(LatLng(lat, lng));
+                  }
+                }
+                if (pts.length >= 3) {
+                  _repo.updateFromRemote(id, pts);
+                  final updatedMap = Map<String, List<LatLng>>.from(state.campusBoundaries);
+                  updatedMap[id] = pts;
+                  state = state.copyWith(campusBoundaries: updatedMap);
+                  debugPrint('[BoundaryNotifier] Realtime boundary updated for $id with ${pts.length} points.');
+                }
+              }
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('[BoundaryNotifier] Error subscribing to boundary realtime: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _realtimeChannel?.unsubscribe();
+    super.dispose();
   }
 
   Future<void> loadBoundaries() async {
@@ -150,19 +200,23 @@ class BoundaryNotifier extends StateNotifier<BoundaryState> {
       return false;
     }
 
-    state = state.copyWith(isSaving: true, statusMessage: 'Đang lưu ranh giới lên máy chủ...');
-    final success = await _repo.saveBoundary(state.activeCampusId, state.editingPoints);
+    state = state.copyWith(isSaving: true, statusMessage: 'Đang lưu ranh giới lên hệ thống...');
+    final result = await _repo.saveBoundary(state.activeCampusId, state.editingPoints);
 
     final updatedMap = Map<String, List<LatLng>>.from(state.campusBoundaries);
     updatedMap[state.activeCampusId] = List<LatLng>.from(state.editingPoints);
+
+    final msg = result.isSavedToCloud
+        ? 'Lưu ranh giới lên máy chủ và thiết bị thành công!'
+        : 'Đã lưu ranh giới vào bộ nhớ thiết bị thành công!';
 
     state = state.copyWith(
       campusBoundaries: updatedMap,
       isSaving: false,
       isDrawingMode: false,
-      statusMessage: success ? 'Lưu ranh giới thành công!' : 'Lỗi khi lưu lên máy chủ.',
+      statusMessage: msg,
     );
-    return success;
+    return result.isSuccess;
   }
 
   /// Thoát chế độ vẽ không lưu
@@ -179,4 +233,3 @@ final boundaryProvider = StateNotifierProvider<BoundaryNotifier, BoundaryState>(
   final repo = ref.watch(campusBoundaryRepoProvider);
   return BoundaryNotifier(repo);
 });
-

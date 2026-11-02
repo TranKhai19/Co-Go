@@ -1,12 +1,54 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/supabase_client.dart';
 import '../models/reward.dart';
 
 class RewardRepository {
+  static const String _storageKey = 'co_go_rewards_cache';
   List<RewardMilestone> _localRewards = RewardMilestone.defaultSeedRewards();
+  bool _isCacheLoaded = false;
 
-  /// Fetch rewards list from Supabase or fallback
+  RewardRepository() {
+    _loadFromCache();
+  }
+
+  Future<void> _loadFromCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedJson = prefs.getString(_storageKey);
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        final decoded = jsonDecode(cachedJson) as List<dynamic>;
+        final list = decoded
+            .map((item) => RewardMilestone.fromJson(item as Map<String, dynamic>))
+            .toList();
+        if (list.isNotEmpty) {
+          _localRewards = list;
+          _isCacheLoaded = true;
+          debugPrint('[RewardRepository] Loaded ${list.length} rewards from local cache.');
+        }
+      }
+    } catch (e) {
+      debugPrint('[RewardRepository] Error reading local cache: $e');
+    }
+  }
+
+  Future<void> _saveToCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(_localRewards.map((r) => r.toJson()).toList());
+      await prefs.setString(_storageKey, encoded);
+    } catch (e) {
+      debugPrint('[RewardRepository] Error saving local cache: $e');
+    }
+  }
+
+  /// Fetch rewards list from Supabase or fallback to cache
   Future<List<RewardMilestone>> fetchRewards() async {
+    if (!_isCacheLoaded) {
+      await _loadFromCache();
+    }
+
     final client = SupabaseService.client;
     if (client != null) {
       try {
@@ -21,6 +63,8 @@ class RewardRepository {
 
         if (list.isNotEmpty) {
           _localRewards = list;
+          _isCacheLoaded = true;
+          await _saveToCache();
           return list;
         }
       } catch (e) {
@@ -42,13 +86,16 @@ class RewardRepository {
           'required_catches': reward.requiredCatches,
           'voucher_code': reward.voucherCode,
           'category': reward.category,
-          'is_claimed': false,
+          'is_claimed': reward.isClaimed,
+          'is_active': reward.isActive,
         });
       } catch (e) {
         debugPrint('[RewardRepository] Supabase create reward error: $e');
       }
     }
+    _localRewards.removeWhere((r) => r.id == reward.id);
     _localRewards.add(reward);
+    await _saveToCache();
     return true;
   }
 
@@ -64,6 +111,7 @@ class RewardRepository {
           'voucher_code': reward.voucherCode,
           'category': reward.category,
           'is_claimed': reward.isClaimed,
+          'is_active': reward.isActive,
         }).eq('id', reward.id);
       } catch (e) {
         debugPrint('[RewardRepository] Supabase update reward error: $e');
@@ -72,6 +120,30 @@ class RewardRepository {
     final index = _localRewards.indexWhere((r) => r.id == reward.id);
     if (index != -1) {
       _localRewards[index] = reward;
+    } else {
+      _localRewards.add(reward);
+    }
+    await _saveToCache();
+    return true;
+  }
+
+  /// Bật / Tắt kích hoạt xuất hiện của voucher (Admin)
+  Future<bool> toggleRewardActive(String rewardId, bool isActive) async {
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('rewards').update({
+          'is_active': isActive,
+        }).eq('id', rewardId);
+      } catch (e) {
+        debugPrint('[RewardRepository] Supabase toggle active error: $e');
+      }
+    }
+
+    final index = _localRewards.indexWhere((r) => r.id == rewardId);
+    if (index != -1) {
+      _localRewards[index] = _localRewards[index].copyWith(isActive: isActive);
+      await _saveToCache();
     }
     return true;
   }
@@ -87,6 +159,7 @@ class RewardRepository {
       }
     }
     _localRewards.removeWhere((r) => r.id == rewardId);
+    await _saveToCache();
     return true;
   }
 
@@ -114,6 +187,7 @@ class RewardRepository {
       return r;
     }).toList();
 
+    await _saveToCache();
     return true;
   }
 }

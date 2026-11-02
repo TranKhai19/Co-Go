@@ -6,6 +6,7 @@ class RewardMilestone {
   final String voucherCode;
   final String category; // 'voucher' | 'item'
   final bool isClaimed;
+  final bool isActive; // Cho phép Admin bật / tắt hiển thị cho người chơi
   final String? claimedBy;
   final DateTime? claimedAt;
 
@@ -17,6 +18,7 @@ class RewardMilestone {
     required this.voucherCode,
     this.category = 'voucher',
     this.isClaimed = false,
+    this.isActive = true,
     this.claimedBy,
     this.claimedAt,
   });
@@ -31,6 +33,7 @@ class RewardMilestone {
     String? voucherCode,
     String? category,
     bool? isClaimed,
+    bool? isActive,
     String? claimedBy,
     DateTime? claimedAt,
   }) {
@@ -42,6 +45,7 @@ class RewardMilestone {
       voucherCode: voucherCode ?? this.voucherCode,
       category: category ?? this.category,
       isClaimed: isClaimed ?? this.isClaimed,
+      isActive: isActive ?? this.isActive,
       claimedBy: claimedBy ?? this.claimedBy,
       claimedAt: claimedAt ?? this.claimedAt,
     );
@@ -56,6 +60,7 @@ class RewardMilestone {
       voucherCode: json['voucher_code'] as String,
       category: (json['category'] as String?) ?? 'voucher',
       isClaimed: json['is_claimed'] as bool? ?? false,
+      isActive: json['is_active'] as bool? ?? true,
       claimedBy: json['claimed_by'] as String?,
       claimedAt: json['claimed_at'] != null
           ? DateTime.tryParse(json['claimed_at'] as String)
@@ -72,6 +77,7 @@ class RewardMilestone {
       'voucher_code': voucherCode,
       'category': category,
       'is_claimed': isClaimed,
+      'is_active': isActive,
       'claimed_by': claimedBy,
       'claimed_at': claimedAt?.toIso8601String(),
     };

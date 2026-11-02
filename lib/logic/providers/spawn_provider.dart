@@ -114,10 +114,10 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
   }
 
   /// Tái tạo và rải Cò ngẫu nhiên trong khuôn viên (Admin)
-  Future<void> adminRespawnCampus(String campusId, int count) async {
+  Future<void> adminRespawnCampus(String campusId, int count, {bool clearExisting = true}) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      await _repository.adminRespawnForCampus(campusId, count);
+      await _repository.adminRespawnForCampus(campusId, count, clearExisting: clearExisting);
       await loadSpawns();
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
