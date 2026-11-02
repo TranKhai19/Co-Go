@@ -44,10 +44,13 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final rawSpawns = await _repository.fetchActiveSpawns();
-      final userPos = _ref.read(locationProvider).currentPosition;
+      final locState = _ref.read(locationProvider);
 
+      // Chỉ tính khoảng cách đến người dùng khi ĐÃ CÓ GPS THẬT từ thiết bị
       final enrichedSpawns = rawSpawns.map((s) {
-        final dist = GeoUtils.distanceMeters(userPos, s.coordinates);
+        final dist = locState.hasRealGpsFix
+            ? GeoUtils.distanceMeters(locState.currentPosition, s.coordinates)
+            : double.infinity;
         return s.copyWith(distanceToUser: dist);
       }).toList();
 
@@ -58,9 +61,11 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
   }
 
   void updateDistances() {
-    final userPos = _ref.read(locationProvider).currentPosition;
+    final locState = _ref.read(locationProvider);
     final updated = state.spawns.map((s) {
-      final dist = GeoUtils.distanceMeters(userPos, s.coordinates);
+      final dist = locState.hasRealGpsFix
+          ? GeoUtils.distanceMeters(locState.currentPosition, s.coordinates)
+          : double.infinity;
       return s.copyWith(distanceToUser: dist);
     }).toList();
     state = state.copyWith(spawns: updated);

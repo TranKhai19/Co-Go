@@ -50,8 +50,18 @@ class CatchRepository {
     final client = SupabaseService.client;
     final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
 
-    // 1. Kiểm tra cự ly bắt (bù trừ sai số GPS thực tế)
     final userPos = LatLng(userLat, userLng);
+
+    // 1. Kiểm tra Geofence: Phải ở trong khuôn viên trường DTU (dung sai tối đa 5m)
+    if (!GeoUtils.isWithinDTUCampus(userPos)) {
+      return const CatchResult(
+        success: false,
+        fled: true,
+        message: 'Bạn đang ở ngoài khuôn viên trường ĐH Duy Tân! Hãy vào trong trường để bắt Cò.',
+      );
+    }
+
+    // 2. Kiểm tra cự ly bắt (trong bán kính cho phép)
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 

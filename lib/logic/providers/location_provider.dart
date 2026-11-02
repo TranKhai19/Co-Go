@@ -21,7 +21,8 @@ class LocationState {
     this.currentCampus,
     this.hasRealGpsFix = false,
     this.isMockLocation = false,
-    this.isOutOfCampus = false,
+    // MẶC ĐỊNH LÀ NGOÀI TRƯỜNG (true) để tuyệt đối không tự động coi người dùng ở trong trường khi chưa có GPS thật
+    this.isOutOfCampus = true,
     this.distanceToCampusCenter = 0.0,
     this.isLoading = false,
     this.errorMessage,
@@ -62,6 +63,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
           currentPosition: AppConfig.campusQuangTrung,
           currentCampus: AppConfig.campuses.first,
           hasRealGpsFix: false,
+          isOutOfCampus: true, // Mặc định là ngoài trường cho đến khi có GPS thực tế
           isLoading: true,
         )) {
     _initLocation();
@@ -72,7 +74,11 @@ class LocationNotifier extends StateNotifier<LocationState> {
     await _positionSubscription?.cancel();
     _positionSubscription = null;
 
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: null,
+      isOutOfCampus: !state.hasRealGpsFix ? true : state.isOutOfCampus,
+    );
 
     try {
       // 1. Kiểm tra dịch vụ định vị (Chỉ chạy trên Mobile, Web do trình duyệt quản lý)
@@ -87,6 +93,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
         if (!serviceEnabled) {
           state = state.copyWith(
             isLoading: false,
+            hasRealGpsFix: false,
+            isOutOfCampus: true,
             errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
           );
           return;
@@ -113,6 +121,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
       if (permission == LocationPermission.denied) {
         state = state.copyWith(
           isLoading: false,
+          hasRealGpsFix: false,
+          isOutOfCampus: true,
           errorMessage: 'Vui lòng cho phép quyền truy cập vị trí GPS để xác định khuôn viên trường.',
         );
         return;
@@ -121,6 +131,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
       if (permission == LocationPermission.deniedForever) {
         state = state.copyWith(
           isLoading: false,
+          hasRealGpsFix: false,
+          isOutOfCampus: true,
           errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt trình duyệt/thiết bị.',
         );
         return;
@@ -129,7 +141,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
       // 3. Cấu hình LocationSettings tối ưu cho từng nền tảng
       late LocationSettings locationSettings;
       if (kIsWeb) {
-        // Trên Web: Tuyệt đối không dùng AppleSettings (gây crash trên Safari iOS)
+        // Trên Web: Cung cấp thời gian tối ưu cho trình duyệt
         locationSettings = const LocationSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 1, // Nhận cập nhật chuyển động mỗi 1m
@@ -168,7 +180,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
         }
       }
 
-      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ thiết bị điện thoại
+      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ thiết bị
       _positionSubscription = Geolocator.getPositionStream(
         locationSettings: locationSettings,
       ).listen(
@@ -178,34 +190,41 @@ class LocationNotifier extends StateNotifier<LocationState> {
         },
         onError: (err) {
           debugPrint('[LocationNotifier] GPS Stream error: $err');
-          state = state.copyWith(
-            isLoading: false,
-            errorMessage: 'Lỗi nhận tín hiệu GPS: $err',
-          );
+          if (!state.hasRealGpsFix) {
+            state = state.copyWith(
+              isLoading: false,
+              hasRealGpsFix: false,
+              isOutOfCampus: true,
+              errorMessage: 'Lỗi nhận tín hiệu GPS: $err',
+            );
+          }
         },
       );
 
       // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix)
+      // Trên Web cho phép 20 giây để người dùng bấm "Cho phép" trên popup trình duyệt
+      final timeoutDuration = kIsWeb ? const Duration(seconds: 20) : const Duration(seconds: 6);
       try {
         final currentPos = await Geolocator.getCurrentPosition(
           locationSettings: locationSettings,
-        ).timeout(const Duration(seconds: 5));
+        ).timeout(timeoutDuration);
         debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
         _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
-        debugPrint('[LocationNotifier] High-accuracy timeout: $e. Đang thử chế độ Low-accuracy...');
+        debugPrint('[LocationNotifier] High-accuracy timeout/error: $e. Đang thử chế độ Low-accuracy...');
         try {
           final fastPos = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
-          ).timeout(const Duration(seconds: 4));
+          ).timeout(const Duration(seconds: 8));
           _updatePosition(fastPos, isRealFix: true);
         } catch (e2) {
-          debugPrint('[LocationNotifier] Low-accuracy also timed out: $e2');
-          // Không đè vị trí cũ nếu đã có fix, chỉ báo đang chờ
+          debugPrint('[LocationNotifier] Low-accuracy also failed: $e2');
           if (!state.hasRealGpsFix) {
             state = state.copyWith(
               isLoading: false,
-              errorMessage: 'Đang chờ nhận tín hiệu vệ tinh GPS từ điện thoại...',
+              hasRealGpsFix: false,
+              isOutOfCampus: true,
+              errorMessage: 'Đang chờ nhận tín hiệu vệ tinh GPS từ thiết bị...',
             );
           }
         }
@@ -215,6 +234,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
       if (!state.hasRealGpsFix) {
         state = state.copyWith(
           isLoading: false,
+          hasRealGpsFix: false,
+          isOutOfCampus: true,
           errorMessage: 'Không thể kết nối GPS: $e',
         );
       }

@@ -14,7 +14,18 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
   final auth = ref.read(authProvider);
   final messenger = ScaffoldMessenger.of(context);
 
-  // 1. Anti-Cheat Check: Mock Location
+  // 1. Kiểm tra GPS thực tế từ thiết bị (Tuyệt đối không cho bắt nếu chưa có GPS thật)
+  if (!location.hasRealGpsFix) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Chưa xác định được vị trí GPS thực tế! Vui lòng cho phép quyền vị trí trên trình duyệt/điện thoại.'),
+        backgroundColor: GameColors.warningRed,
+      ),
+    );
+    return;
+  }
+
+  // 2. Anti-Cheat Check: Mock Location
   if (location.isMockLocation) {
     messenger.showSnackBar(
       const SnackBar(
@@ -25,12 +36,15 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
     return;
   }
 
-  // 2. Geofence Check: Out of Campus (>250m)
+  // 3. Geofence Check: Rời khỏi khuôn viên trường (> 5m)
   if (location.isOutOfCampus) {
     final campusName = location.currentCampus?.name ?? 'cơ sở DTU';
+    final distText = location.distanceToCampusCenter > 0
+        ? ' (cách mép trường ${location.distanceToCampusCenter.toStringAsFixed(1)}m)'
+        : '';
     messenger.showSnackBar(
       SnackBar(
-        content: Text('Bạn đang ở ngoài $campusName! Hãy vào trường để bắt Cò.'),
+        content: Text('Bạn đang ở ngoài $campusName$distText! Hãy vào trong khuôn viên trường để bắt Cò.'),
         backgroundColor: GameColors.warningRed,
       ),
     );

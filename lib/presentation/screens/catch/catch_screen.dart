@@ -419,12 +419,12 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       return;
     }
 
-    if (location.isOutOfCampus) {
+    if (!location.hasRealGpsFix || location.isOutOfCampus) {
       _showFeedbackDialog(
         success: false,
         fled: true,
         title: 'Ngoài Khuôn Viên Trường!',
-        message: 'Bạn phải ở trong phạm vi khuôn viên DTU.',
+        message: 'Bạn phải ở trong phạm vi khuôn viên DTU và có GPS thực tế để bắt Cò.',
       );
       return;
     }

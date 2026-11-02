@@ -325,10 +325,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
       ..sort((a, b) => (a.distanceToUser ?? double.infinity)
           .compareTo(b.distanceToUser ?? double.infinity));
 
-    // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên
+    // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên hoặc vị trí thay đổi
     ref.listen<LocationState>(locationProvider, (previous, next) {
-      if (previous == null || previous.currentPosition != next.currentPosition) {
-        _mapController.move(next.currentPosition, _mapController.camera.zoom);
+      if (next.hasRealGpsFix) {
+        if (previous == null ||
+            !previous.hasRealGpsFix ||
+            previous.currentPosition != next.currentPosition) {
+          _mapController.move(next.currentPosition, _mapController.camera.zoom);
+        }
       }
     });
 
@@ -368,58 +372,60 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 }).toList(),
               ),
 
-              // 3. Dynamic Animated Radar Pulse Circles around User
-              AnimatedBuilder(
-                animation: _radarPulseController,
-                builder: (context, child) {
-                  return CircleLayer(
-                    circles: [
-                      // Expanding radar wave up to 5m visibility zone
-                      CircleMarker(
-                        point: userPos,
-                        radius: _radarRadiusAnimation.value,
-                        useRadiusInMeter: true,
-                        color: GameColors.radarPulse
-                            .withOpacity(_radarOpacityAnimation.value * 0.25),
-                        borderColor: GameColors.radarPulse
-                            .withOpacity(_radarOpacityAnimation.value),
-                        borderStrokeWidth: 1.5,
-                      ),
-                      // Solid 5m detection boundary (where Cò appear)
-                      CircleMarker(
-                        point: userPos,
-                        radius: AppConfig.spawnVisibilityRadiusMeters,
-                        useRadiusInMeter: true,
-                        color: GameColors.radarPulse.withOpacity(0.04),
-                        borderColor: GameColors.radarPulse.withOpacity(0.4),
-                        borderStrokeWidth: 1.2,
-                      ),
-                      // Inner 1m catch boundary (where Cò can be caught)
-                      CircleMarker(
-                        point: userPos,
-                        radius: AppConfig.maxCatchDistanceMeters,
-                        useRadiusInMeter: true,
-                        color: GameColors.primary.withOpacity(0.12),
-                        borderColor: GameColors.primary.withOpacity(0.85),
-                        borderStrokeWidth: 1.8,
-                      ),
-                    ],
-                  );
-                },
-              ),
+              // 3. Dynamic Animated Radar Pulse Circles around User (Chỉ hiển thị khi có GPS thực tế)
+              if (locationState.hasRealGpsFix)
+                AnimatedBuilder(
+                  animation: _radarPulseController,
+                  builder: (context, child) {
+                    return CircleLayer(
+                      circles: [
+                        // Expanding radar wave up to 5m visibility zone
+                        CircleMarker(
+                          point: userPos,
+                          radius: _radarRadiusAnimation.value,
+                          useRadiusInMeter: true,
+                          color: GameColors.radarPulse
+                              .withOpacity(_radarOpacityAnimation.value * 0.25),
+                          borderColor: GameColors.radarPulse
+                              .withOpacity(_radarOpacityAnimation.value),
+                          borderStrokeWidth: 1.5,
+                        ),
+                        // Solid 5m detection boundary (where Cò appear)
+                        CircleMarker(
+                          point: userPos,
+                          radius: AppConfig.spawnVisibilityRadiusMeters,
+                          useRadiusInMeter: true,
+                          color: GameColors.radarPulse.withOpacity(0.04),
+                          borderColor: GameColors.radarPulse.withOpacity(0.4),
+                          borderStrokeWidth: 1.2,
+                        ),
+                        // Inner 1m catch boundary (where Cò can be caught)
+                        CircleMarker(
+                          point: userPos,
+                          radius: AppConfig.maxCatchDistanceMeters,
+                          useRadiusInMeter: true,
+                          color: GameColors.primary.withOpacity(0.12),
+                          borderColor: GameColors.primary.withOpacity(0.85),
+                          borderStrokeWidth: 1.8,
+                        ),
+                      ],
+                    );
+                  },
+                ),
 
-              // 4. Spawns Markers Layer - CHỈ HIỂN THỊ CÒ XUẤT HIỆN TRONG BÁN KÍNH 5M
+              // 4. Spawns Markers Layer - CHỈ HIỂN THỊ KHI CÓ GPS THẬT VÀ TRONG BÁN KÍNH 5M
               MarkerLayer(
                 markers: [
-                  // User Avatar Marker
-                  Marker(
-                    point: userPos,
-                    width: 50,
-                    height: 50,
-                    child: _buildUserAvatarMarker(),
-                  ),
+                  // User Avatar Marker - Chỉ hiển thị khi có GPS thực tế từ thiết bị
+                  if (locationState.hasRealGpsFix)
+                    Marker(
+                      point: userPos,
+                      width: 50,
+                      height: 50,
+                      child: _buildUserAvatarMarker(),
+                    ),
 
-                  // Cò Active Spawns Markers (ẩn hoàn toàn nếu > 5m)
+                  // Cò Active Spawns Markers (ẩn hoàn toàn nếu > 5m hoặc chưa có GPS)
                   ...spawnState.spawns
                       .where((spawn) => spawn.isVisible)
                       .map((spawn) {
@@ -448,35 +454,55 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   locationState.isOutOfCampus,
                 ),
 
-                // Thông báo trạng thái GPS nếu đang chờ hoặc bị lỗi quyền
-                if (locationState.errorMessage != null && !locationState.hasRealGpsFix)
+                // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền
+                if (!locationState.hasRealGpsFix)
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: GameColors.warning.withOpacity(0.95),
+                      color: (locationState.errorMessage != null
+                              ? GameColors.warningRed
+                              : GameColors.warning)
+                          .withOpacity(0.95),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.location_searching_rounded, color: Colors.white, size: 20),
+                        Icon(
+                          locationState.isLoading
+                              ? Icons.sync_rounded
+                              : Icons.location_searching_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            locationState.errorMessage!,
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                            locationState.errorMessage ??
+                                (locationState.isLoading
+                                    ? 'Đang xác định GPS thực tế... Vui lòng bấm "Cho phép" khi trình duyệt hỏi vị trí.'
+                                    : 'Chưa nhận được GPS thực tế. Bấm "Thử lại" hoặc kiểm tra quyền vị trí.'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         TextButton(
-                          onPressed: () => ref.read(locationProvider.notifier).refreshLocation(),
-                          child: const Text('Thử lại', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          onPressed: () => ref
+                              .read(locationProvider.notifier)
+                              .refreshLocation(),
+                          child: const Text('Thử lại',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
-                  ),
-
-                // Geofence Out-of-Campus Banner
-                if (locationState.isOutOfCampus)
+                  )
+                // 2. Geofence Out-of-Campus Banner khi đã có GPS thật nhưng ở ngoài trường
+                else if (locationState.isOutOfCampus)
                   GeofenceWarningBanner(
                     distanceMeters: locationState.distanceToCampusCenter,
                     campusName: locationState.currentCampus?.name ?? 'cơ sở DTU',
@@ -638,15 +664,25 @@ class _MapScreenState extends ConsumerState<MapScreen>
           const SizedBox(height: 10),
           SizedBox(
             height: 92,
-            child: nearby.isEmpty
+            child: !ref.watch(locationProvider).hasRealGpsFix
                 ? const Center(
                     child: Text(
-                      'Chưa có Cò nào xuất hiện trong bán kính 5m.\nHãy đi lại gần các khu vực trong trường!',
+                      'Đang chờ tín hiệu GPS thực tế...\nVui lòng cấp quyền vị trí để phát hiện Cò trong trường.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: GameColors.textMuted, fontSize: 12),
                     ),
                   )
-                : ListView.separated(
+                : nearby.isEmpty
+                    ? Center(
+                        child: Text(
+                          ref.watch(locationProvider).isOutOfCampus
+                              ? 'Bạn đang ở ngoài khuôn viên trường.\nHãy di chuyển vào trong trường để bắt Cò!'
+                              : 'Chưa có Cò nào xuất hiện trong bán kính 5m.\nHãy đi lại gần các khu vực trong trường!',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: GameColors.textMuted, fontSize: 12),
+                        ),
+                      )
+                    : ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: nearby.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 10),
