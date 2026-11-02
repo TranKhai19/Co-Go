@@ -4,6 +4,7 @@ class UserProfile {
   final String fullName;
   final int totalCatches;
   final String role; // 'user' hoặc 'admin'
+  final String avatarUrl;
   final DateTime createdAt;
 
   const UserProfile({
@@ -12,6 +13,7 @@ class UserProfile {
     required this.fullName,
     this.totalCatches = 0,
     this.role = 'user',
+    this.avatarUrl = 'assets/images/mascot/co_mascot.png',
     required this.createdAt,
   });
 
@@ -23,6 +25,7 @@ class UserProfile {
     String? fullName,
     int? totalCatches,
     String? role,
+    String? avatarUrl,
     DateTime? createdAt,
   }) {
     return UserProfile(
@@ -31,6 +34,7 @@ class UserProfile {
       fullName: fullName ?? this.fullName,
       totalCatches: totalCatches ?? this.totalCatches,
       role: role ?? this.role,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -42,6 +46,7 @@ class UserProfile {
       fullName: json['full_name'] as String? ?? 'Sinh viên DTU',
       totalCatches: (json['total_catches'] as num?)?.toInt() ?? 0,
       role: json['role'] as String? ?? 'user',
+      avatarUrl: json['avatar_url'] as String? ?? 'assets/images/mascot/co_mascot.png',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
@@ -55,6 +60,7 @@ class UserProfile {
       'full_name': fullName,
       'total_catches': totalCatches,
       'role': role,
+      'avatar_url': avatarUrl,
     };
   }
 
@@ -66,6 +72,7 @@ class UserProfile {
       fullName: 'Nguyễn Văn Tân (K28 CNTT)',
       totalCatches: 4,
       role: 'user',
+      avatarUrl: 'assets/images/mascot/co_mascot.png',
       createdAt: DateTime.now(),
     );
   }
@@ -78,6 +85,7 @@ class UserProfile {
       fullName: 'Trần Duy Khải (Quản Trị Viên)',
       totalCatches: 99,
       role: 'admin',
+      avatarUrl: 'assets/images/logo/co_go_logo_square.png',
       createdAt: DateTime.now(),
     );
   }

@@ -290,7 +290,7 @@ class LeaderboardScreen extends ConsumerWidget {
               ),
               child: ClipOval(
                 child: Image.asset(
-                  'assets/images/mascot/co_mascot.png',
+                  entry.avatarUrl,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => const Icon(Icons.flutter_dash, color: Colors.white),
                 ),
@@ -429,7 +429,7 @@ class LeaderboardScreen extends ConsumerWidget {
             ),
             child: ClipOval(
               child: Image.asset(
-                'assets/images/mascot/co_mascot.png',
+                entry.avatarUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const Icon(Icons.person, color: GameColors.textMuted),
               ),

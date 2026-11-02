@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
@@ -102,6 +103,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
         if (response != null) {
           var p = UserProfile.fromJson(response);
+          // Đọc cache cục bộ nếu có chỉnh sửa gần đây
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final cachedName = prefs.getString('profile_name_$userId');
+            final cachedAvatar = prefs.getString('profile_avatar_$userId');
+            if (cachedName != null && cachedName.isNotEmpty) {
+              p = p.copyWith(fullName: cachedName);
+            }
+            if (cachedAvatar != null && cachedAvatar.isNotEmpty) {
+              p = p.copyWith(avatarUrl: cachedAvatar);
+            }
+          } catch (_) {}
+
           // Tuyệt đối chỉ cấp role 'admin' nếu thuộc 2 email quản trị được chỉ định
           final effectiveRole = isAuthorizedAdmin ? 'admin' : 'user';
           p = p.copyWith(role: effectiveRole);
@@ -118,20 +132,72 @@ class AuthNotifier extends StateNotifier<AuthState> {
           final studentId = meta['student_id'] as String? ??
               (email.contains('@') ? email.split('@').first : 'DTU-SV');
 
+          var p = UserProfile(
+            id: userId,
+            studentId: studentId,
+            fullName: fullName,
+            totalCatches: 0,
+            role: isAuthorizedAdmin ? 'admin' : 'user',
+            createdAt: DateTime.now(),
+          );
+
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final cachedName = prefs.getString('profile_name_$userId');
+            final cachedAvatar = prefs.getString('profile_avatar_$userId');
+            if (cachedName != null && cachedName.isNotEmpty) {
+              p = p.copyWith(fullName: cachedName);
+            }
+            if (cachedAvatar != null && cachedAvatar.isNotEmpty) {
+              p = p.copyWith(avatarUrl: cachedAvatar);
+            }
+          } catch (_) {}
+
           state = state.copyWith(
-            profile: UserProfile(
-              id: userId,
-              studentId: studentId,
-              fullName: fullName,
-              totalCatches: 0,
-              role: isAuthorizedAdmin ? 'admin' : 'user',
-              createdAt: DateTime.now(),
-            ),
+            profile: p,
             isAuthorizedAdmin: isAuthorizedAdmin,
           );
         }
       } catch (_) {}
     }
+  }
+
+  /// Cập nhật tên hiển thị và avatar (Lưu cả Supabase lẫn SharedPreferences)
+  Future<bool> updateProfile({String? fullName, String? avatarUrl}) async {
+    final cleanName = fullName?.trim();
+    final newName = (cleanName != null && cleanName.isNotEmpty) ? cleanName : state.profile.fullName;
+    final newAvatar = (avatarUrl != null && avatarUrl.isNotEmpty) ? avatarUrl : state.profile.avatarUrl;
+
+    final updatedProfile = state.profile.copyWith(
+      fullName: newName,
+      avatarUrl: newAvatar,
+    );
+
+    state = state.copyWith(profile: updatedProfile);
+
+    // 1. Lưu ngay vào SharedPreferences của thiết bị
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_name_${state.profile.id}', newName);
+      await prefs.setString('profile_avatar_${state.profile.id}', newAvatar);
+    } catch (_) {}
+
+    // 2. Đồng bộ lên máy chủ Supabase
+    final client = SupabaseService.client;
+    final user = client?.auth.currentUser;
+    if (client != null && user != null) {
+      try {
+        await client.from('profiles').update({
+          'full_name': newName,
+          'avatar_url': newAvatar,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).eq('id', user.id);
+        debugPrint('[AuthNotifier] Đã lưu thông tin mới: name=$newName, avatar=$newAvatar');
+      } catch (e) {
+        debugPrint('[AuthNotifier] Lỗi lưu Supabase: $e');
+      }
+    }
+    return true;
   }
 
   Future<void> reloadProfile() => _loadProfile();

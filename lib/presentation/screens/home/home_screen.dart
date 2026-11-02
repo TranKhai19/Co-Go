@@ -38,7 +38,11 @@ class HomeScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
-              _Header(name: profile.fullName, catches: profile.totalCatches),
+              _Header(
+                name: profile.fullName,
+                catches: profile.totalCatches,
+                avatarUrl: profile.avatarUrl,
+              ),
               const SizedBox(height: 18),
               _EventBanner(onJoin: () => goTab(NavTab.map)),
               const SizedBox(height: 20),
@@ -101,8 +105,13 @@ class HomeScreen extends ConsumerWidget {
 class _Header extends StatelessWidget {
   final String name;
   final int catches;
+  final String avatarUrl;
 
-  const _Header({required this.name, required this.catches});
+  const _Header({
+    required this.name,
+    required this.catches,
+    this.avatarUrl = 'assets/images/mascot/co_mascot.png',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -117,10 +126,14 @@ class _Header extends StatelessWidget {
             border: Border.all(color: Colors.white, width: 2),
             boxShadow: GameColors.softShadow(0.08),
           ),
-          child: const ClipOval(
-            child: AppMascot(
+          child: ClipOval(
+            child: Image.asset(
+              avatarUrl,
               fit: BoxFit.cover,
-              alignment: Alignment(0, -0.85),
+              errorBuilder: (_, __, ___) => const AppMascot(
+                fit: BoxFit.cover,
+                alignment: Alignment(0, -0.85),
+              ),
             ),
           ),
         ),

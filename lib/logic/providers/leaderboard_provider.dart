@@ -65,12 +65,13 @@ class LeaderboardNotifier extends StateNotifier<LeaderboardState> {
 
       final userIndex = list.indexWhere((e) => e.userId == authProfile.id);
       if (userIndex != -1) {
-        // Cập nhật số Cò mới nhất của người dùng
+        // Cập nhật số Cò & avatar mới nhất của người dùng
         list[userIndex] = list[userIndex].copyWith(
           totalCatches: authProfile.totalCatches,
           fullName: authProfile.fullName,
           studentId: authProfile.studentId,
           role: authProfile.role,
+          avatarUrl: authProfile.avatarUrl,
           isCurrentUser: true,
         );
       } else {
@@ -84,6 +85,7 @@ class LeaderboardNotifier extends StateNotifier<LeaderboardState> {
             totalCatches: authProfile.totalCatches,
             vouchersUnlocked: (authProfile.totalCatches / 3).floor(),
             role: authProfile.role,
+            avatarUrl: authProfile.avatarUrl,
             isCurrentUser: true,
           ),
         );
@@ -150,12 +152,15 @@ final leaderboardProvider =
   final repo = ref.watch(leaderboardRepositoryProvider);
   final notifier = LeaderboardNotifier(repo, ref);
 
-  // Tự động tải lại bảng xếp hạng khi profile người dùng thay đổi (ví dụ vừa bắt thêm Cò)
+  // Tự động tải lại bảng xếp hạng khi profile người dùng thay đổi (vừa bắt thêm Cò, đổi tên, đổi avatar)
   ref.listen(authProvider, (previous, next) {
-    if (previous?.profile.totalCatches != next.profile.totalCatches) {
+    if (previous?.profile.totalCatches != next.profile.totalCatches ||
+        previous?.profile.fullName != next.profile.fullName ||
+        previous?.profile.avatarUrl != next.profile.avatarUrl) {
       notifier.loadLeaderboard();
     }
   });
 
   return notifier;
 });
+

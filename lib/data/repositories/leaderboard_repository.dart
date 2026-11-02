@@ -34,7 +34,7 @@ class LeaderboardRepository {
       try {
         final profilesRes = await client
             .from('profiles')
-            .select('id, full_name, student_id, total_catches, role, created_at')
+            .select('id, full_name, student_id, total_catches, role, avatar_url, created_at')
             .order('total_catches', ascending: false)
             .limit(100);
 

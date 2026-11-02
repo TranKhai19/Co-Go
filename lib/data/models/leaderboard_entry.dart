@@ -6,6 +6,7 @@ class LeaderboardEntry {
   final int totalCatches;
   final int vouchersUnlocked;
   final String role;
+  final String avatarUrl;
   final DateTime? createdAt;
   final bool isCurrentUser;
 
@@ -17,6 +18,7 @@ class LeaderboardEntry {
     required this.totalCatches,
     this.vouchersUnlocked = 0,
     this.role = 'user',
+    this.avatarUrl = 'assets/images/mascot/co_mascot.png',
     this.createdAt,
     this.isCurrentUser = false,
   });
@@ -39,6 +41,7 @@ class LeaderboardEntry {
     int? totalCatches,
     int? vouchersUnlocked,
     String? role,
+    String? avatarUrl,
     DateTime? createdAt,
     bool? isCurrentUser,
   }) {
@@ -50,6 +53,7 @@ class LeaderboardEntry {
       totalCatches: totalCatches ?? this.totalCatches,
       vouchersUnlocked: vouchersUnlocked ?? this.vouchersUnlocked,
       role: role ?? this.role,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       createdAt: createdAt ?? this.createdAt,
       isCurrentUser: isCurrentUser ?? this.isCurrentUser,
     );
@@ -69,6 +73,7 @@ class LeaderboardEntry {
       totalCatches: (json['total_catches'] as num?)?.toInt() ?? 0,
       vouchersUnlocked: (json['vouchers_unlocked'] as num?)?.toInt() ?? 0,
       role: json['role'] as String? ?? 'user',
+      avatarUrl: json['avatar_url'] as String? ?? 'assets/images/mascot/co_mascot.png',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String)
           : null,
@@ -76,3 +81,4 @@ class LeaderboardEntry {
     );
   }
 }
+

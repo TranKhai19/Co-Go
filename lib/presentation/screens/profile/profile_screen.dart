@@ -5,8 +5,11 @@ import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/reward_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../collection/collection_screen.dart';
+import '../history/catch_history_screen.dart';
 import '../leaderboard/leaderboard_screen.dart';
 import '../mission/mission_screen.dart';
+import '../settings/settings_screen.dart';
+import '../support/support_screen.dart';
 
 /// Màn hình Cá nhân (mockup #12).
 class ProfileScreen extends ConsumerWidget {
@@ -27,9 +30,6 @@ class ProfileScreen extends ConsumerWidget {
     // TODO: thay bằng điểm thật khi bảng profiles có cột points.
     final points = catches * 10;
 
-    void comingSoon(String f) => ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$f sẽ sớm ra mắt!')));
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -48,10 +48,14 @@ class ProfileScreen extends ConsumerWidget {
                     border: Border.all(color: Colors.white, width: 3),
                     boxShadow: GameColors.softShadow(0.1),
                   ),
-                  child: const ClipOval(
-                    child: AppMascot(
+                  child: ClipOval(
+                    child: Image.asset(
+                      profile.avatarUrl,
                       fit: BoxFit.cover,
-                      alignment: Alignment(0, -0.85),
+                      errorBuilder: (_, __, ___) => const AppMascot(
+                        fit: BoxFit.cover,
+                        alignment: Alignment(0, -0.85),
+                      ),
                     ),
                   ),
                 ),
@@ -222,7 +226,12 @@ class ProfileScreen extends ConsumerWidget {
                   _MenuTile(
                     icon: Icons.history_rounded,
                     label: 'Lịch sử bắt Cò',
-                    onTap: () => comingSoon('Lịch sử bắt Cò'),
+                    subtitle: 'Nhật ký các chú Cò bạn đã thu phục',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const CatchHistoryScreen()),
+                    ),
                   ),
                   if (authState.isAuthorizedAdmin || profile.isAdmin)
                     _MenuTile(
@@ -255,12 +264,22 @@ class ProfileScreen extends ConsumerWidget {
                   _MenuTile(
                     icon: Icons.settings_outlined,
                     label: 'Cài đặt',
-                    onTap: () => comingSoon('Cài đặt'),
+                    subtitle: 'Đổi tên hiển thị, đổi avatar, đổi ngôn ngữ',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const SettingsScreen()),
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.help_outline_rounded,
-                    label: 'Hỗ trợ',
-                    onTap: () => comingSoon('Hỗ trợ'),
+                    label: 'Hỗ trợ & Trợ giúp',
+                    subtitle: 'Hotline DTU, FAQ & Gửi phản hồi',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const SupportScreen()),
+                    ),
                   ),
                 ],
               ),

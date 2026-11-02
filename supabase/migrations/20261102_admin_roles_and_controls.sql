@@ -338,7 +338,10 @@ CREATE POLICY "Users claim rewards" ON public.user_rewards
 
 GRANT ALL ON public.user_rewards TO authenticated;
 
--- 8.2 Quyền đọc profiles công khai cho Bảng Xếp Hạng (Leaderboard)
+-- 8.2 Cột avatar_url & Quyền đọc profiles công khai cho Bảng Xếp Hạng (Leaderboard)
+ALTER TABLE public.profiles 
+ADD COLUMN IF NOT EXISTS avatar_url TEXT DEFAULT 'assets/images/mascot/co_mascot.png';
+
 DROP POLICY IF EXISTS "Public read profiles for leaderboard" ON public.profiles;
 CREATE POLICY "Public read profiles for leaderboard" ON public.profiles 
     FOR SELECT TO anon, authenticated USING (true);
@@ -352,6 +355,7 @@ RETURNS TABLE (
     total_catches INT,
     vouchers_unlocked INT,
     role TEXT,
+    avatar_url TEXT,
     created_at TIMESTAMPTZ
 )
 LANGUAGE sql
@@ -369,6 +373,7 @@ AS $$
             WHERE r.is_active = true AND r.required_catches <= COALESCE(p.total_catches, 0)
         ) as vouchers_unlocked,
         p.role,
+        COALESCE(p.avatar_url, 'assets/images/mascot/co_mascot.png') as avatar_url,
         p.created_at
     FROM public.profiles p
     ORDER BY p.total_catches DESC, p.created_at ASC

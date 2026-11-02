@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
 import '../models/active_spawn.dart';
+import '../models/catch_record.dart';
 
 class CatchResult {
   final bool success;
@@ -203,6 +206,27 @@ class CatchRepository {
           debugPrint('[CatchRepository] Đã ghi nhận chiến thắng bắt Cò ${spawn.coTypeId}');
         } catch (_) {}
 
+        // Lưu vào SharedPreferences local history của người dùng
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final key = 'user_catch_history_${user.id}';
+          final localList = prefs.getStringList(key) ?? [];
+          final newRecord = jsonEncode({
+            'id': 'rec-${DateTime.now().millisecondsSinceEpoch}',
+            'co_type_id': spawn.coTypeId,
+            'co_name': coName,
+            'sprite_asset': spawn.coType?.spriteAsset ?? 'assets/images/mascot/co_mascot.png',
+            'rarity': spawn.coType?.rarity ?? 'common',
+            'caught_at': DateTime.now().toIso8601String(),
+            'lat': userLat,
+            'lng': userLng,
+            'campus_name': userLat > 16.06 ? 'Cơ sở 03 Quang Trung' : 'Cơ sở 120 Hoàng Minh Thảo',
+            'exp': spawn.coType?.exp ?? 10,
+          });
+          localList.insert(0, newRecord);
+          await prefs.setStringList(key, localList);
+        } catch (_) {}
+
         // 4. Tăng total_catches trong profiles
         try {
           final profileRes = await client
@@ -239,5 +263,154 @@ class CatchRepository {
       coName: coName,
       coType: spawn.coTypeId,
     );
+  }
+
+  /// Lấy danh sách lịch sử bắt Cò của người dùng
+  Future<List<CatchRecord>> fetchCatchHistory({String? userId}) async {
+    final client = SupabaseService.client;
+    final currentUid = userId ?? client?.auth.currentUser?.id;
+    final history = <CatchRecord>[];
+
+    // 1. Đọc từ local cache SharedPreferences trước
+    if (currentUid != null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final rawList = prefs.getStringList('user_catch_history_$currentUid') ?? [];
+        for (final item in rawList) {
+          final decoded = jsonDecode(item) as Map<String, dynamic>;
+          history.add(CatchRecord.fromJson(decoded));
+        }
+      } catch (e) {
+        debugPrint('[CatchRepository] Lỗi đọc local catch history: $e');
+      }
+    }
+
+    // 2. Nếu có kết nối Supabase, truy vấn bảng user_catches
+    if (client != null && currentUid != null) {
+      try {
+        final res = await client
+            .from('user_catches')
+            .select('id, co_type_id, caught_at, lat, lng')
+            .eq('user_id', currentUid)
+            .order('caught_at', ascending: false)
+            .limit(50);
+
+        if (res.isNotEmpty) {
+          final dbRecords = <CatchRecord>[];
+          for (final row in res) {
+            final typeId = row['co_type_id']?.toString() ?? 'co_tan_sinh_vien';
+            final lat = (row['lat'] as num?)?.toDouble() ?? 16.0746;
+            final lng = (row['lng'] as num?)?.toDouble() ?? 108.2228;
+            final caughtAt = row['caught_at'] != null
+                ? DateTime.tryParse(row['caught_at'] as String) ?? DateTime.now()
+                : DateTime.now();
+
+            String name = 'Cò Tân Sinh Viên';
+            String sprite = 'assets/images/co/co_tan_sinh_vien.png';
+            String rarity = 'common';
+            int exp = 10;
+
+            if (typeId.contains('diem_danh')) {
+              name = 'Cò Điểm Danh Hộ';
+              sprite = 'assets/images/co/co_diem_danh_ho.png';
+              rarity = 'rare';
+              exp = 20;
+            } else if (typeId.contains('chay_diem')) {
+              name = 'Cò Chạy Điểm';
+              sprite = 'assets/images/co/co_chay_diem.png';
+              rarity = 'very_rare';
+              exp = 35;
+            } else if (typeId.contains('thi_ho')) {
+              name = 'Cò Thi Hộ';
+              sprite = 'assets/images/co/co_thi_ho.png';
+              rarity = 'boss';
+              exp = 60;
+            }
+
+            dbRecords.add(
+              CatchRecord(
+                id: row['id']?.toString() ?? '',
+                coTypeId: typeId,
+                coName: name,
+                spriteAsset: sprite,
+                rarity: rarity,
+                caughtAt: caughtAt,
+                lat: lat,
+                lng: lng,
+                campusName: lat > 16.06 ? 'Cơ sở 03 Quang Trung' : 'Cơ sở 120 Hoàng Minh Thảo',
+                exp: exp,
+              ),
+            );
+          }
+
+          if (dbRecords.isNotEmpty) {
+            return dbRecords;
+          }
+        }
+      } catch (e) {
+        debugPrint('[CatchRepository] Supabase fetch user_catches: $e');
+      }
+    }
+
+    if (history.isNotEmpty) {
+      return history;
+    }
+
+    // 3. Fallback: Bản ghi mẫu lịch sử bắt Cò ban đầu nếu người dùng mới tham gia
+    return _generateDefaultCatchHistory();
+  }
+
+  List<CatchRecord> _generateDefaultCatchHistory() {
+    final now = DateTime.now();
+    return [
+      CatchRecord(
+        id: 'mock-hist-1',
+        coTypeId: 'co_tan_sinh_vien',
+        coName: 'Cò Tân Sinh Viên',
+        spriteAsset: 'assets/images/co/co_tan_sinh_vien.png',
+        rarity: 'common',
+        caughtAt: now.subtract(const Duration(hours: 1, minutes: 15)),
+        lat: 16.0746,
+        lng: 108.2228,
+        campusName: 'Cơ sở 03 Quang Trung (Khuôn viên chính)',
+        exp: 10,
+      ),
+      CatchRecord(
+        id: 'mock-hist-2',
+        coTypeId: 'co_diem_danh_ho',
+        coName: 'Cò Điểm Danh Hộ',
+        spriteAsset: 'assets/images/co/co_diem_danh_ho.png',
+        rarity: 'rare',
+        caughtAt: now.subtract(const Duration(hours: 4, minutes: 40)),
+        lat: 16.0492,
+        lng: 108.1601,
+        campusName: 'Cơ sở 120 Hoàng Minh Thảo (Giảng đường B)',
+        exp: 20,
+      ),
+      CatchRecord(
+        id: 'mock-hist-3',
+        coTypeId: 'co_tan_sinh_vien',
+        coName: 'Cò Tân Sinh Viên',
+        spriteAsset: 'assets/images/co/co_tan_sinh_vien.png',
+        rarity: 'common',
+        caughtAt: now.subtract(const Duration(days: 1, hours: 2)),
+        lat: 16.0748,
+        lng: 108.2230,
+        campusName: 'Cơ sở 03 Quang Trung (Căn-tin tầng 1)',
+        exp: 10,
+      ),
+      CatchRecord(
+        id: 'mock-hist-4',
+        coTypeId: 'co_chay_diem',
+        coName: 'Cò Chạy Điểm',
+        spriteAsset: 'assets/images/co/co_chay_diem.png',
+        rarity: 'very_rare',
+        caughtAt: now.subtract(const Duration(days: 2, hours: 5)),
+        lat: 16.0495,
+        lng: 108.1605,
+        campusName: 'Cơ sở 120 Hoàng Minh Thảo (Sân thể thao)',
+        exp: 35,
+      ),
+    ];
   }
 }
