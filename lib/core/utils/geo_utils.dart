@@ -23,6 +23,74 @@ class GeoUtils {
     return degrees * (math.pi / 180.0);
   }
 
+  static double _radiansToDegrees(double radians) {
+    return radians * (180.0 / math.pi);
+  }
+
+  /// Tính góc phương vị (Azimuth / Bearing) từ điểm A đến điểm B theo độ (0° - 360°)
+  /// 0°: Bắc, 90°: Đông, 180°: Nam, 270°: Tây
+  static double calculateBearing(LatLng from, LatLng to) {
+    final lat1 = _degreesToRadians(from.latitude);
+    final lat2 = _degreesToRadians(to.latitude);
+    final dLng = _degreesToRadians(to.longitude - from.longitude);
+
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+
+    final initialBearing = math.atan2(y, x);
+    final bearingDegrees = (_radiansToDegrees(initialBearing) + 360.0) % 360.0;
+    return bearingDegrees;
+  }
+
+  /// Tên hướng địa lý theo tiếng Việt (Bắc, Đông Bắc, Đông, Đông Nam, Nam, Tây Nam, Tây, Tây Bắc)
+  static String getCardinalDirection(double bearing) {
+    final normalized = (bearing % 360.0 + 360.0) % 360.0;
+    if (normalized >= 337.5 || normalized < 22.5) {
+      return 'Bắc';
+    } else if (normalized >= 22.5 && normalized < 67.5) {
+      return 'Đông Bắc';
+    } else if (normalized >= 67.5 && normalized < 112.5) {
+      return 'Đông';
+    } else if (normalized >= 112.5 && normalized < 157.5) {
+      return 'Đông Nam';
+    } else if (normalized >= 157.5 && normalized < 202.5) {
+      return 'Nam';
+    } else if (normalized >= 202.5 && normalized < 247.5) {
+      return 'Tây Nam';
+    } else if (normalized >= 247.5 && normalized < 292.5) {
+      return 'Tây';
+    } else {
+      return 'Tây Bắc';
+    }
+  }
+
+  /// Ký hiệu hướng viết tắt (B, ĐB, Đ, ĐN, N, TN, T, TB)
+  static String getShortCardinalDirection(double bearing) {
+    final normalized = (bearing % 360.0 + 360.0) % 360.0;
+    if (normalized >= 337.5 || normalized < 22.5) return 'B';
+    if (normalized >= 22.5 && normalized < 67.5) return 'ĐB';
+    if (normalized >= 67.5 && normalized < 112.5) return 'Đ';
+    if (normalized >= 112.5 && normalized < 157.5) return 'ĐN';
+    if (normalized >= 157.5 && normalized < 202.5) return 'N';
+    if (normalized >= 202.5 && normalized < 247.5) return 'TN';
+    if (normalized >= 247.5 && normalized < 292.5) return 'T';
+    return 'TB';
+  }
+
+  /// Mũi tên chỉ hướng tương ứng với góc phương vị
+  static String getDirectionArrow(double bearing) {
+    final normalized = (bearing % 360.0 + 360.0) % 360.0;
+    if (normalized >= 337.5 || normalized < 22.5) return '↑';
+    if (normalized >= 22.5 && normalized < 67.5) return '↗';
+    if (normalized >= 67.5 && normalized < 112.5) return '→';
+    if (normalized >= 112.5 && normalized < 157.5) return '↘';
+    if (normalized >= 157.5 && normalized < 202.5) return '↓';
+    if (normalized >= 202.5 && normalized < 247.5) return '↙';
+    if (normalized >= 247.5 && normalized < 292.5) return '←';
+    return '↖';
+  }
+
   /// Thuật toán Ray-Casting xác định điểm có nằm hoàn toàn bên trong đa giác hay không
   static bool isPointInPolygon(LatLng point, List<LatLng> polygon) {
     if (polygon.length < 3) return false;

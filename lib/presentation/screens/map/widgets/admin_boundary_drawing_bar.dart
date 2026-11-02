@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/game_colors.dart';
 import '../../../../logic/providers/campus_boundary_provider.dart';
+import '../../../../logic/providers/spawn_provider.dart';
 
 class AdminBoundaryDrawingBar extends ConsumerWidget {
   const AdminBoundaryDrawingBar({super.key});
@@ -123,14 +124,24 @@ class AdminBoundaryDrawingBar extends ConsumerWidget {
                     : const Icon(Icons.check_rounded, size: 16),
                 label: const Text('Lưu viền', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 onPressed: state.isSaving ? null : () async {
+                  final savedCampusId = state.activeCampusId;
+                  final savedPoints = List.of(state.editingPoints);
                   final ok = await notifier.saveCurrentBoundary();
                   if (context.mounted && ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Đã cập nhật ranh giới $campusName thành công!'),
-                        backgroundColor: GameColors.primary,
-                      ),
-                    );
+                    final prunedCount = await ref
+                        .read(spawnProvider.notifier)
+                        .pruneSpawnsOutsideBoundary(savedCampusId, savedPoints);
+                    final pruneNote = prunedCount > 0
+                        ? ' (Đã dọn $prunedCount Cò ngoài biên mới)'
+                        : '';
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Đã cập nhật ranh giới $campusName thành công!$pruneNote'),
+                          backgroundColor: GameColors.primary,
+                        ),
+                      );
+                    }
                   }
                 },
               ),

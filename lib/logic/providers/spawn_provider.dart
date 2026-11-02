@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
@@ -197,6 +198,13 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
+  }
+
+  /// Tự động loại bỏ các Cò nằm ngoài ranh giới đa giác mới của Admin
+  Future<int> pruneSpawnsOutsideBoundary(String campusId, List<LatLng> boundary) async {
+    final count = await _repository.pruneSpawnsOutsideBoundary(campusId, boundary);
+    await loadSpawns();
+    return count;
   }
 
   /// Get spawn frequency & rarity distribution stats for a campus

@@ -333,5 +333,56 @@ void main() {
       expect(veryRare.shakeIntensity, lessThan(boss.shakeIntensity));
     });
   });
+
+  group('Direction & Compass Navigation Tests', () {
+    test('calculateBearing returns correct 360-degree Azimuth', () {
+      const origin = LatLng(16.0490, 108.1600);
+      const north = LatLng(16.0590, 108.1600);
+      const east = LatLng(16.0490, 108.1700);
+      const south = LatLng(16.0390, 108.1600);
+      const west = LatLng(16.0490, 108.1500);
+
+      // Bắc: ~0° / 360°
+      final bearingNorth = GeoUtils.calculateBearing(origin, north);
+      expect(bearingNorth, closeTo(0.0, 1.0));
+      expect(GeoUtils.getCardinalDirection(bearingNorth), equals('Bắc'));
+      expect(GeoUtils.getDirectionArrow(bearingNorth), equals('↑'));
+
+      // Đông: ~90°
+      final bearingEast = GeoUtils.calculateBearing(origin, east);
+      expect(bearingEast, closeTo(90.0, 1.0));
+      expect(GeoUtils.getCardinalDirection(bearingEast), equals('Đông'));
+      expect(GeoUtils.getDirectionArrow(bearingEast), equals('→'));
+
+      // Nam: ~180°
+      final bearingSouth = GeoUtils.calculateBearing(origin, south);
+      expect(bearingSouth, closeTo(180.0, 1.0));
+      expect(GeoUtils.getCardinalDirection(bearingSouth), equals('Nam'));
+      expect(GeoUtils.getDirectionArrow(bearingSouth), equals('↓'));
+
+      // Tây: ~270°
+      final bearingWest = GeoUtils.calculateBearing(origin, west);
+      expect(bearingWest, closeTo(270.0, 1.0));
+      expect(GeoUtils.getCardinalDirection(bearingWest), equals('Tây'));
+      expect(GeoUtils.getDirectionArrow(bearingWest), equals('←'));
+    });
+
+    test('Strict Polygon Geofencing enforces Cò strictly inside admin-drawn boundary', () {
+      // Tam giác thử nghiệm
+      final boundary = [
+        const LatLng(16.0490, 108.1600),
+        const LatLng(16.0510, 108.1600),
+        const LatLng(16.0500, 108.1620),
+      ];
+
+      // Điểm tâm tam giác -> PHẢI NẰM TRONG
+      const insidePoint = LatLng(16.0500, 108.1605);
+      expect(GeoUtils.isPointInPolygon(insidePoint, boundary), isTrue);
+
+      // Điểm xa bên ngoài -> PHẢI BỊ TỪ CHỐI
+      const outsidePoint = LatLng(16.0480, 108.1600);
+      expect(GeoUtils.isPointInPolygon(outsidePoint, boundary), isFalse);
+    });
+  });
 }
 

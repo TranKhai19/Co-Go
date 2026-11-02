@@ -7,6 +7,7 @@ import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
 import '../models/active_spawn.dart';
 import '../models/co_type.dart';
+import 'campus_boundary_repository.dart';
 
 class SpawnFrequencyStats {
   final int total;
@@ -55,16 +56,16 @@ class SpawnRepository {
         if (row != null && row['value'] != null) {
           final val = (row['value'] as num?)?.toInt() ?? int.tryParse(row['value'].toString());
           if (val != null && val > 0) {
-            maxActiveSpawns = val.clamp(5, 200);
+            maxActiveSpawns = val.clamp(10, 800);
           }
         }
       } catch (_) {}
     }
   }
 
-  /// Cập nhật giới hạn số lượng Cò xuất hiện tối đa (Admin, hỗ trợ lên tới 200 con)
+  /// Cập nhật giới hạn số lượng Cò xuất hiện tối đa (Admin, hỗ trợ mở rộng tới 800 con cho khuôn viên lớn)
   Future<void> setMaxSpawnsLimit(int limit) async {
-    maxActiveSpawns = limit.clamp(5, 200);
+    maxActiveSpawns = limit.clamp(10, 800);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('co_go_max_active_spawns', maxActiveSpawns);
@@ -97,18 +98,62 @@ class SpawnRepository {
     }
   }
 
-  /// Tái tạo và rải Cò ngẫu nhiên bên trong khuôn viên trường (Admin)
+  /// Tự động loại bỏ toàn bộ Cò đang hoạt động nằm ngoài ranh giới đa giác mới của cơ sở
+  Future<int> pruneSpawnsOutsideBoundary(String campusId, List<LatLng> boundary) async {
+    if (boundary.length < 3) return 0;
+
+    final toRemove = <ActiveSpawn>[];
+    for (final spawn in _localSpawns) {
+      if (!spawn.isActive) continue;
+      final loc = LatLng(spawn.lat, spawn.lng);
+      final isQuangTrung = spawn.lat > 16.07;
+      final matchesCampus = (campusId == 'quang_trung' && isQuangTrung) ||
+          (campusId == '120_hoang_minh_thao' && !isQuangTrung);
+
+      if (matchesCampus) {
+        // Nếu nằm ngoài đa giác do admin vừa vẽ
+        if (!GeoUtils.isPointInPolygon(loc, boundary)) {
+          toRemove.add(spawn);
+        }
+      }
+    }
+
+    if (toRemove.isNotEmpty) {
+      final idsToRemove = toRemove.map((s) => s.id).toSet();
+      _localSpawns.removeWhere((s) => idsToRemove.contains(s.id));
+
+      final client = SupabaseService.client;
+      if (client != null) {
+        try {
+          await client
+              .from('active_spawns')
+              .update({'is_active': false})
+              .inFilter('id', idsToRemove.toList());
+        } catch (e) {
+          debugPrint('[SpawnRepository] Error pruning spawns from Supabase: $e');
+        }
+      }
+      debugPrint('[SpawnRepository] Pruned ${toRemove.length} spawns outside boundary for $campusId');
+    }
+    return toRemove.length;
+  }
+
+  /// Tái tạo và rải Cò ngẫu nhiên NGHIÊM NGẶT BÊN TRONG ranh giới đa giác mới của Admin
   /// - [count]: Số lượng Cò cần sinh (do Admin tùy chỉnh)
   /// - [clearExisting]: Nếu true thì dọn Cò cũ của cơ sở trước khi sinh mới, nếu false thì sinh thêm vào
   Future<void> adminRespawnForCampus(String campusId, int count, {bool clearExisting = true}) async {
+    // 1. Lấy ranh giới đa giác mới nhất từ CampusBoundaryRepository (do Admin vẽ hoặc mặc định)
+    final boundaryRepo = CampusBoundaryRepository();
+    final dynamicPolygon = boundaryRepo.getPolygon(campusId);
+
     final campus = AppConfig.campuses.firstWhere(
       (c) => c.id == campusId,
       orElse: () => AppConfig.campuses.first,
     );
-    final polygon = campus.polygon;
+    final polygon = (dynamicPolygon.length >= 3) ? dynamicPolygon : campus.polygon;
     final random = math.Random();
 
-    // Tìm bounding box của polygon
+    // 2. Tìm chính xác bounding box của đa giác mới
     double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
     for (final pt in polygon) {
       if (pt.latitude < minLat) minLat = pt.latitude;
@@ -131,13 +176,15 @@ class SpawnRepository {
     ];
 
     int attempts = 0;
-    while (newSpawns.length < count && attempts < count * 40) {
+    while (newSpawns.length < count && attempts < count * 50) {
       attempts++;
       final lat = minLat + random.nextDouble() * (maxLat - minLat);
       final lng = minLng + random.nextDouble() * (maxLng - minLng);
       final candidate = LatLng(lat, lng);
 
-      if (GeoUtils.isWithinCampus(candidate, campus, toleranceMeters: 0)) {
+      // 3. THUẬT TOÁN RAY-CASTING KIỂM TRA CHẶT CHẼ TRONG ĐA GIÁC ĐÃ VẼ
+      // Tuyệt đối không cho phép Cò lọt ra ngoài ranh giới
+      if (GeoUtils.isPointInPolygon(candidate, polygon)) {
         final randTypeVal = random.nextDouble();
         CoType type = coTypes[0]; // 55%
         if (randTypeVal > 0.97) {
@@ -280,14 +327,37 @@ class SpawnRepository {
     );
   }
 
-  /// Mark spawn as caught/inactive locally
-  void markSpawnInactive(String spawnId) {
+  /// Mark spawn as caught/inactive locally và tự động kích hoạt hồi sinh Cò mới (Dynamic Auto-Respawn)
+  void markSpawnInactive(String spawnId, {bool enableAutoRespawn = true}) {
+    ActiveSpawn? caughtSpawn;
     _localSpawns = _localSpawns.map((s) {
       if (s.id == spawnId) {
+        caughtSpawn = s;
         return s.copyWith(isActive: false);
       }
       return s;
     }).toList();
+
+    // Tự động hồi sinh bù lại 1 Cò mới sau 20-30 giây trong khuôn viên
+    if (enableAutoRespawn && caughtSpawn != null) {
+      final campusId = caughtSpawn!.lat > 16.07 ? 'quang_trung' : '120_hoang_minh_thao';
+      _scheduleAutoRespawn(campusId);
+    }
+  }
+
+  void _scheduleAutoRespawn(String campusId) {
+    Future.delayed(const Duration(seconds: 25), () {
+      final isQt = campusId == 'quang_trung';
+      final activeInCampus = _localSpawns
+          .where((s) => s.isActive && (isQt ? s.lat > 16.07 : s.lat < 16.07))
+          .length;
+
+      // Nếu số Cò còn lại đang thấp hơn giới hạn phân bổ, tự động bù thêm 1 Cò ngẫu nhiên trong biên
+      if (activeInCampus < maxActiveSpawns) {
+        adminRespawnForCampus(campusId, 1, clearExisting: false);
+        debugPrint('[SpawnRepository] Auto-respawn 1 Cò mới cho cơ sở $campusId để duy trì nguồn Cò liên tục!');
+      }
+    });
   }
 
   /// Reset all spawns to active (both local seed & Supabase if connected)

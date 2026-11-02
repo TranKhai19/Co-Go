@@ -23,7 +23,7 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
   void initState() {
     super.initState();
     _selectedCampusId = widget.activeCampusId;
-    _currentLimit = ref.read(spawnProvider.notifier).maxSpawnsLimit.toDouble().clamp(10, 200);
+    _currentLimit = ref.read(spawnProvider.notifier).maxSpawnsLimit.toDouble().clamp(10, 800);
   }
 
   Future<void> _updateLimit(double value) async {
@@ -208,7 +208,7 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
                         const Text('Giới hạn tối đa', style: TextStyle(fontSize: 11.5, color: GameColors.textMuted)),
                         const SizedBox(height: 2),
                         Text(
-                          '${_currentLimit.round()} / 200',
+                          '${_currentLimit.round()} / 800',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.deepPurple),
                         ),
                       ],
@@ -216,9 +216,96 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // 1. Slider điều chỉnh giới hạn Cò tối đa (Lên tới 200 con)
+              // KHUYẾN NGHỊ PHÂN BỔ CÒ CHO KHUÔN VIÊN RỘNG (120 HOÀNG MINH THẢO 3.5HA)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.blue.shade50,
+                      Colors.indigo.shade50,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.lightbulb_rounded, color: Colors.indigo.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Khuyến nghị phân bổ cho sự kiện 200 - 300 người',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.indigo.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _selectedCampusId == '120_hoang_minh_thao'
+                          ? '• Cơ sở 120 Hoàng Minh Thảo rộng ~3.5 ha (35,000m²). Nếu 200-300 sinh viên cùng chơi, mức 200 Cò sẽ bị bắt hết sau 3-5 phút.\n• Đề xuất: Đặt 350 - 500 Cò + Hồi sinh tự động sau 25s để luôn có quà cho mọi sinh viên.'
+                          : '• Cơ sở 03 & K7/25 Quang Trung diện tích ~0.5 ha (5,000m²), khuôn viên tập trung.\n• Đề xuất: Đặt 100 - 150 Cò để đảm bảo mật độ vừa phải, không quá dày đặc.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.indigo.shade800,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          avatar: const Icon(Icons.flash_on_rounded, size: 16, color: Colors.white),
+                          backgroundColor: Colors.indigo.shade600,
+                          label: const Text(
+                            'Áp dụng 350 Cò (120 HMT)',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                          onPressed: _isProcessing ? null : () async {
+                            setState(() {
+                              _selectedCampusId = '120_hoang_minh_thao';
+                              _customSpawnCount = 350;
+                            });
+                            await _updateLimit(500);
+                            await _spawnCoo(clearExisting: true);
+                          },
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.flash_on_rounded, size: 16, color: Colors.white),
+                          backgroundColor: Colors.blue.shade600,
+                          label: const Text(
+                            'Áp dụng 120 Cò (Quang Trung)',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                          onPressed: _isProcessing ? null : () async {
+                            setState(() {
+                              _selectedCampusId = 'quang_trung';
+                              _customSpawnCount = 120;
+                            });
+                            await _updateLimit(200);
+                            await _spawnCoo(clearExisting: true);
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 1. Slider điều chỉnh giới hạn Cò tối đa (Lên tới 800 con)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -227,7 +314,7 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                   ),
                   Text(
-                    '${_currentLimit.round()} con (Tối đa 200)',
+                    '${_currentLimit.round()} con (Tối đa 800)',
                     style: const TextStyle(fontWeight: FontWeight.w800, color: GameColors.primary, fontSize: 14),
                   ),
                 ],
@@ -235,8 +322,8 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
               Slider(
                 value: _currentLimit,
                 min: 10,
-                max: 200,
-                divisions: 38,
+                max: 800,
+                divisions: 79,
                 activeColor: GameColors.primary,
                 label: '${_currentLimit.round()} con',
                 onChanged: _isProcessing ? null : (val) => setState(() => _currentLimit = val),
@@ -281,7 +368,7 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: [5, 10, 20, 30, 50, 100].map((count) {
+                      children: [10, 30, 50, 100, 200, 350, 500].map((count) {
                         final isSel = _customSpawnCount == count;
                         return ChoiceChip(
                           label: Text('$count con'),
@@ -302,10 +389,10 @@ class _AdminSpawnControlSheetState extends ConsumerState<AdminSpawnControlSheet>
 
                     // Slider chỉnh số lượng tạo Cò
                     Slider(
-                      value: _customSpawnCount.toDouble(),
+                      value: _customSpawnCount.toDouble().clamp(1, 500),
                       min: 1,
-                      max: 100,
-                      divisions: 99,
+                      max: 500,
+                      divisions: 100,
                       activeColor: Colors.amber.shade700,
                       label: '$_customSpawnCount con',
                       onChanged: _isProcessing

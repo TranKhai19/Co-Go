@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/game_colors.dart';
@@ -31,6 +33,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   late AnimationController _radarPulseController;
   late Animation<double> _radarRadiusAnimation;
   late Animation<double> _radarOpacityAnimation;
+  String? _targetedSpawnId;
 
   void _viewCampus(DtuCampus campus) {
     if (!mounted) return;
@@ -443,6 +446,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
       ..sort((a, b) => (a.distanceToUser ?? double.infinity)
           .compareTo(b.distanceToUser ?? double.infinity));
 
+    // Xác định Cò đang được nhắm tới hoặc Cò gần nhất để điều hướng la bàn dẫn đường
+    final activeSpawns = spawnState.spawns.where((s) => s.isActive).toList();
+    ActiveSpawn? activeTarget;
+    if (_targetedSpawnId != null) {
+      activeTarget = activeSpawns.where((s) => s.id == _targetedSpawnId).firstOrNull;
+    }
+    activeTarget ??= (List<ActiveSpawn>.from(activeSpawns)
+      ..sort((a, b) => (a.distanceToUser ?? double.infinity)
+          .compareTo(b.distanceToUser ?? double.infinity)))
+        .firstOrNull;
+
+    final distToTarget = (activeTarget != null && locationState.hasRealGpsFix)
+        ? GeoUtils.distanceMeters(userPos, activeTarget.coordinates)
+        : double.infinity;
+    final isTargetCatchable = distToTarget <= AppConfig.maxCatchDistanceMeters;
+
     // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên hoặc vị trí thay đổi
     ref.listen<LocationState>(locationProvider, (previous, next) {
       if (next.hasRealGpsFix) {
@@ -546,6 +565,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   },
                 ),
 
+              // 3.1 Đường laser chỉ hướng trực tiếp từ người chơi đến Cò mục tiêu (Navigation Guideline)
+              if (locationState.hasRealGpsFix && activeTarget != null && distToTarget <= 60.0)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: [userPos, activeTarget.coordinates],
+                      strokeWidth: 2.8,
+                      color: isTargetCatchable
+                          ? Colors.green.withValues(alpha: 0.85)
+                          : GameColors.primary.withValues(alpha: 0.75),
+                      borderStrokeWidth: 1.2,
+                      borderColor: Colors.white,
+                    ),
+                  ],
+                ),
+
               // 4. Spawns Markers Layer - CHỈ HIỂN THỊ KHI CÓ GPS THẬT VÀ TRONG BÁN KÍNH 5M
               MarkerLayer(
                 markers: [
@@ -615,11 +650,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
               children: [
                 if (boundaryState.isDrawingMode)
                   const AdminBoundaryDrawingBar()
-                else
+                else ...[
                   _buildTopBar(
                     locationState.currentCampus,
                     locationState.isOutOfCampus,
                   ),
+
+                  // La bàn dẫn đường & Điều hướng phương vị 360° (Navigation Direction HUD)
+                  if (locationState.hasRealGpsFix &&
+                      activeTarget != null &&
+                      distToTarget < 120.0)
+                    _buildNavigationHUD(
+                      userPos: userPos,
+                      target: activeTarget,
+                      dist: distToTarget,
+                      isCatchable: isTargetCatchable,
+                    ),
+                ],
 
                 // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền
                 if (!locationState.hasRealGpsFix)
@@ -870,43 +917,78 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     separatorBuilder: (_, __) => const SizedBox(width: 10),
                     itemBuilder: (_, i) {
                       final s = nearby[i];
+                      final isCurrentTarget = _targetedSpawnId == s.id;
+                      final locState = ref.read(locationProvider);
+                      final bearing = locState.hasRealGpsFix
+                          ? GeoUtils.calculateBearing(locState.currentPosition, s.coordinates)
+                          : 0.0;
+                      final dirShort = GeoUtils.getShortCardinalDirection(bearing);
+                      final dirArrow = GeoUtils.getDirectionArrow(bearing);
+
                       return GestureDetector(
                         onTap: () {
+                          setState(() => _targetedSpawnId = s.id);
                           _mapController.move(s.coordinates, 18.5);
                           if (s.isWithinRadar) _onCoMarkerTapped(s);
                         },
-                        child: SizedBox(
-                          width: 70,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: 78,
+                          decoration: BoxDecoration(
+                            color: isCurrentTarget
+                                ? GameColors.primary.withValues(alpha: 0.08)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isCurrentTarget
+                                  ? GameColors.primary
+                                  : Colors.transparent,
+                              width: 1.8,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                           child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               CoSpriteTile(
                                 asset: s.coType?.spriteAsset ??
                                     CoType.spriteAssetFor(s.coTypeId),
                                 rarity: s.coType?.rarity,
-                                size: 66,
+                                size: 54,
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 2),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(
-                                    s.isWithinRadar
-                                        ? Icons.bolt_rounded
-                                        : Icons.near_me_rounded,
-                                    size: 12,
-                                    color: s.isWithinRadar
-                                        ? GameColors.primary
-                                        : GameColors.textMuted,
-                                  ),
-                                  const SizedBox(width: 2),
                                   Text(
-                                    s.distanceToUser != null
-                                        ? GeoUtils.formatDistance(
-                                            s.distanceToUser!)
-                                        : '--',
+                                    dirArrow,
                                     style: TextStyle(
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w900,
+                                      color: s.isWithinRadar
+                                          ? GameColors.primary
+                                          : GameColors.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 1),
+                                  Text(
+                                    dirShort,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: s.isWithinRadar
+                                          ? GameColors.primary
+                                          : GameColors.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    s.distanceToUser != null
+                                        ? GeoUtils.formatDistance(s.distanceToUser!)
+                                        : '--',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
                                       color: s.isWithinRadar
                                           ? GameColors.primary
                                           : GameColors.textMuted,
@@ -922,6 +1004,169 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// La bàn dẫn đường trực quan xoay 360 độ theo góc phương vị tới Cò
+  Widget _buildNavigationHUD({
+    required LatLng userPos,
+    required ActiveSpawn target,
+    required double dist,
+    required bool isCatchable,
+  }) {
+    final bearing = GeoUtils.calculateBearing(userPos, target.coordinates);
+    final dirName = GeoUtils.getCardinalDirection(bearing);
+    final dirArrow = GeoUtils.getDirectionArrow(bearing);
+    final isVisible = dist <= AppConfig.spawnVisibilityRadiusMeters;
+
+    final rarityColor = target.coType?.rarity == 'boss'
+        ? Colors.amber.shade800
+        : target.coType?.rarity == 'very_rare'
+            ? Colors.purple.shade700
+            : target.coType?.rarity == 'rare'
+                ? Colors.blue.shade700
+                : GameColors.primary;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+      child: GestureDetector(
+        onTap: () {
+          _mapController.move(target.coordinates, 18.5);
+          if (isCatchable) {
+            _onCoMarkerTapped(target);
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isCatchable
+                  ? Colors.green.shade600
+                  : (isVisible ? GameColors.primary : GameColors.border),
+              width: isCatchable ? 2.0 : 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (isCatchable ? Colors.green : GameColors.primary)
+                    .withValues(alpha: 0.16),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              // Mũi tên la bàn xoay 360 độ chỉ thẳng hướng chú Cò
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (isCatchable ? Colors.green : GameColors.primary)
+                      .withValues(alpha: 0.12),
+                  border: Border.all(
+                    color: isCatchable ? Colors.green.shade600 : GameColors.primary,
+                    width: 1.6,
+                  ),
+                ),
+                child: Center(
+                  child: Transform.rotate(
+                    angle: (bearing * math.pi / 180.0),
+                    child: Icon(
+                      Icons.navigation_rounded,
+                      color: isCatchable ? Colors.green.shade700 : GameColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+
+              // Tên Cò, Phẩm cấp, Khoảng cách và Hướng địa lý
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            target.coType?.name ?? 'Bé Cò DTU',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              color: rarityColor,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: (isCatchable ? Colors.green : Colors.blue.shade700)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isCatchable
+                                ? '⚡ Bắt ngay!'
+                                : (isVisible ? '👀 Đã thấy' : '🧭 Dò hướng'),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: isCatchable ? Colors.green.shade800 : Colors.blue.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.place_rounded,
+                          size: 13,
+                          color: isCatchable ? Colors.green.shade700 : GameColors.textMuted,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          GeoUtils.formatDistance(dist),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: isCatchable ? Colors.green.shade700 : GameColors.text,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '• Hướng $dirName ($dirArrow ${bearing.toStringAsFixed(0)}°)',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: GameColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+
+              // Thumbnail sprite của chú Cò đang nhắm đến
+              CoSpriteTile(
+                asset: target.coType?.spriteAsset ?? CoType.spriteAssetFor(target.coTypeId),
+                rarity: target.coType?.rarity,
+                size: 34,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

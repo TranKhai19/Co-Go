@@ -382,3 +382,19 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.get_leaderboard TO anon, authenticated;
 
+-- ================================================================
+-- 10. TỐI ƯU HIỆU NĂNG CHO 200 - 300 NGƯỜI CHƠI ĐỒNG THỜI (HIGH CCU OPTIMIZATION)
+-- ================================================================
+
+-- Index phục vụ Race Condition khi 2-3 người cùng bấm bắt 1 con Cò (sub-millisecond row lock)
+CREATE INDEX IF NOT EXISTS idx_active_spawns_claim ON public.active_spawns (id, is_active);
+
+-- Index lọc Cò active phục vụ truy vấn và Realtime lọc theo trạng thái
+CREATE INDEX IF NOT EXISTS idx_active_spawns_active_status ON public.active_spawns (is_active) WHERE is_active = true;
+
+-- Index tối ưu bảng xếp hạng Leaderboard phục vụ hàng trăm lượt xem đồng thời
+CREATE INDEX IF NOT EXISTS idx_profiles_catches_created ON public.profiles (total_catches DESC, created_at ASC);
+
+-- Index tra cứu lịch sử bắt Cò của người dùng
+CREATE INDEX IF NOT EXISTS idx_user_catches_user_id ON public.user_catches (user_id, caught_at DESC);
+
