@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -15,6 +16,9 @@ class LocationState {
   final double distanceToCampusCenter;
   final bool isLoading;
   final String? errorMessage;
+  final bool isGpsServiceDisabled;
+  final bool isPermissionDeniedForever;
+  final bool isSimulatedByAdmin;
 
   const LocationState({
     required this.currentPosition,
@@ -26,6 +30,9 @@ class LocationState {
     this.distanceToCampusCenter = 0.0,
     this.isLoading = false,
     this.errorMessage,
+    this.isGpsServiceDisabled = false,
+    this.isPermissionDeniedForever = false,
+    this.isSimulatedByAdmin = false,
   });
 
   /// Alias for currentCampus
@@ -40,6 +47,9 @@ class LocationState {
     double? distanceToCampusCenter,
     bool? isLoading,
     String? errorMessage,
+    bool? isGpsServiceDisabled,
+    bool? isPermissionDeniedForever,
+    bool? isSimulatedByAdmin,
   }) {
     return LocationState(
       currentPosition: currentPosition ?? this.currentPosition,
@@ -51,12 +61,19 @@ class LocationState {
           distanceToCampusCenter ?? this.distanceToCampusCenter,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
+      isGpsServiceDisabled:
+          isGpsServiceDisabled ?? this.isGpsServiceDisabled,
+      isPermissionDeniedForever:
+          isPermissionDeniedForever ?? this.isPermissionDeniedForever,
+      isSimulatedByAdmin: isSimulatedByAdmin ?? this.isSimulatedByAdmin,
     );
   }
 }
 
-class LocationNotifier extends StateNotifier<LocationState> {
+class LocationNotifier extends StateNotifier<LocationState>
+    with WidgetsBindingObserver {
   StreamSubscription<Position>? _positionSubscription;
+  StreamSubscription<ServiceStatus>? _serviceStatusSubscription;
 
   LocationNotifier()
       : super(LocationState(
@@ -66,17 +83,52 @@ class LocationNotifier extends StateNotifier<LocationState> {
           isOutOfCampus: true, // Mặc định là ngoài trường cho đến khi có GPS thực tế
           isLoading: true,
         )) {
+    WidgetsBinding.instance.addObserver(this);
+    _listenToServiceStatus();
     _initLocation();
+  }
+
+  void _listenToServiceStatus() {
+    if (!kIsWeb) {
+      try {
+        _serviceStatusSubscription =
+            Geolocator.getServiceStatusStream().listen((status) {
+          debugPrint('[LocationNotifier] Service status changed: $status');
+          if (status == ServiceStatus.enabled) {
+            _initLocation();
+          } else if (status == ServiceStatus.disabled) {
+            state = state.copyWith(
+              hasRealGpsFix: false,
+              isOutOfCampus: true,
+              isGpsServiceDisabled: true,
+              errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị vừa bị tắt.',
+            );
+          }
+        });
+      } catch (e) {
+        debugPrint('[LocationNotifier] Error listening to service status: $e');
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    if (lifecycleState == AppLifecycleState.resumed) {
+      debugPrint('[LocationNotifier] App resumed, re-evaluating GPS...');
+      _initLocation();
+    }
   }
 
   /// Khởi tạo và liên tục theo dõi vị trí GPS từ phần cứng thiết bị (Web & Mobile Native)
   Future<void> _initLocation() async {
-    await _positionSubscription?.cancel();
-    _positionSubscription = null;
+    // Nếu Admin đang bật chế độ mô phỏng vị trí kiểm thử, không tự ghi đè
+    if (state.isSimulatedByAdmin) return;
 
     state = state.copyWith(
       isLoading: true,
       errorMessage: null,
+      isGpsServiceDisabled: false,
+      isPermissionDeniedForever: false,
       isOutOfCampus: !state.hasRealGpsFix ? true : state.isOutOfCampus,
     );
 
@@ -95,6 +147,7 @@ class LocationNotifier extends StateNotifier<LocationState> {
             isLoading: false,
             hasRealGpsFix: false,
             isOutOfCampus: true,
+            isGpsServiceDisabled: true,
             errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
           );
           return;
@@ -128,51 +181,23 @@ class LocationNotifier extends StateNotifier<LocationState> {
         return;
       }
 
-      if (permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.deniedForever && !kIsWeb) {
         state = state.copyWith(
           isLoading: false,
           hasRealGpsFix: false,
           isOutOfCampus: true,
-          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt trình duyệt/thiết bị.',
+          isPermissionDeniedForever: true,
+          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị.',
         );
         return;
       }
 
-      // 3. Cấu hình LocationSettings tối ưu cho từng nền tảng
-      late LocationSettings locationSettings;
-      if (kIsWeb) {
-        // Trên Web: Cung cấp thời gian tối ưu cho trình duyệt
-        locationSettings = const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1, // Nhận cập nhật chuyển động mỗi 1m
-        );
-      } else if (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS) {
-        locationSettings = AppleSettings(
-          accuracy: LocationAccuracy.best,
-          activityType: ActivityType.fitness,
-          distanceFilter: 1,
-          pauseLocationUpdatesAutomatically: false,
-        );
-      } else if (defaultTargetPlatform == TargetPlatform.android) {
-        locationSettings = AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1,
-          intervalDuration: const Duration(seconds: 1),
-        );
-      } else {
-        locationSettings = const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1,
-        );
-      }
-
-      // 4. Lấy vị trí đã biết gần nhất để hiển thị ngay lập tức (Chỉ Mobile Native)
+      // 3. Lấy ngay vị trí đã biết gần nhất để UI có fix tức thì (Mobile Native)
       if (!kIsWeb) {
         try {
           final lastKnown = await Geolocator.getLastKnownPosition();
           if (lastKnown != null) {
-            debugPrint('[LocationNotifier] Last known GPS: ${lastKnown.latitude}, ${lastKnown.longitude}');
+            debugPrint('[LocationNotifier] Instant Last Known GPS: ${lastKnown.latitude}, ${lastKnown.longitude}');
             _updatePosition(lastKnown, isRealFix: true);
           }
         } catch (e) {
@@ -180,7 +205,38 @@ class LocationNotifier extends StateNotifier<LocationState> {
         }
       }
 
+      // 4. Cấu hình LocationSettings (ĐẶT distanceFilter: 0 ĐỂ ĐẢM BẢO KHÔNG BỎ SÓT KHI ĐỨNG YÊN)
+      late LocationSettings locationSettings;
+      if (kIsWeb) {
+        // Trên Web: Dùng medium để giải quyết qua Wi-Fi / IP nhanh chóng, không bị treo
+        locationSettings = const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          distanceFilter: 0,
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
+        locationSettings = AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+          intervalDuration: const Duration(seconds: 1),
+          forceLocationManager: false,
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS) {
+        locationSettings = AppleSettings(
+          accuracy: LocationAccuracy.best,
+          activityType: ActivityType.fitness,
+          distanceFilter: 0,
+          pauseLocationUpdatesAutomatically: false,
+        );
+      } else {
+        locationSettings = const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+        );
+      }
+
       // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ thiết bị
+      await _positionSubscription?.cancel();
       _positionSubscription = Geolocator.getPositionStream(
         locationSettings: locationSettings,
       ).listen(
@@ -189,42 +245,36 @@ class LocationNotifier extends StateNotifier<LocationState> {
           _updatePosition(pos, isRealFix: true);
         },
         onError: (err) {
-          debugPrint('[LocationNotifier] GPS Stream error: $err');
-          if (!state.hasRealGpsFix) {
-            state = state.copyWith(
-              isLoading: false,
-              hasRealGpsFix: false,
-              isOutOfCampus: true,
-              errorMessage: 'Lỗi nhận tín hiệu GPS: $err',
-            );
-          }
+          debugPrint('[LocationNotifier] GPS Stream non-fatal error: $err');
         },
+        cancelOnError: false,
       );
 
-      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix)
-      // Trên Web cho phép 20 giây để người dùng bấm "Cho phép" trên popup trình duyệt
-      final timeoutDuration = kIsWeb ? const Duration(seconds: 20) : const Duration(seconds: 6);
+      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix) với fallback 2 tầng
       try {
         final currentPos = await Geolocator.getCurrentPosition(
-          locationSettings: locationSettings,
-        ).timeout(timeoutDuration);
+          locationSettings: kIsWeb
+              ? const LocationSettings(accuracy: LocationAccuracy.medium)
+              : const LocationSettings(accuracy: LocationAccuracy.high),
+        ).timeout(kIsWeb ? const Duration(seconds: 10) : const Duration(seconds: 12));
         debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
         _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
-        debugPrint('[LocationNotifier] High-accuracy timeout/error: $e. Đang thử chế độ Low-accuracy...');
+        debugPrint('[LocationNotifier] High-accuracy timeout/error ($e), thử chế độ Balanced/Medium...');
         try {
           final fastPos = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
+            locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
           ).timeout(const Duration(seconds: 8));
+          debugPrint('[LocationNotifier] Balanced GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
           _updatePosition(fastPos, isRealFix: true);
         } catch (e2) {
-          debugPrint('[LocationNotifier] Low-accuracy also failed: $e2');
+          debugPrint('[LocationNotifier] Medium-accuracy fallback also failed: $e2');
           if (!state.hasRealGpsFix) {
             state = state.copyWith(
               isLoading: false,
               hasRealGpsFix: false,
               isOutOfCampus: true,
-              errorMessage: 'Đang chờ nhận tín hiệu vệ tinh GPS từ thiết bị...',
+              errorMessage: 'Đang đợi thiết bị khóa tín hiệu vị trí GPS... Hãy thử di chuyển hoặc bấm "Thử lại".',
             );
           }
         }
@@ -268,13 +318,34 @@ class LocationNotifier extends StateNotifier<LocationState> {
       isOutOfCampus: outOfCampus,
       distanceToCampusCenter: distToBoundary,
       isLoading: false,
+      isSimulatedByAdmin: false,
       errorMessage: null,
     );
   }
 
   /// Bắt buộc làm mới vị trí GPS ngay lập tức (khi người dùng bấm nút Định vị)
   Future<void> refreshLocation() async {
+    state = state.copyWith(isSimulatedByAdmin: false);
     await _initLocation();
+  }
+
+  /// Hỗ trợ Admin kiểm thử tính năng tại cơ sở khi ở văn phòng hoặc đang cấu hình
+  void adminSimulateCampusLocation(String campusId) {
+    final campus = AppConfig.campuses.firstWhere(
+      (c) => c.id == campusId,
+      orElse: () => AppConfig.campuses.first,
+    );
+    state = state.copyWith(
+      currentPosition: campus.center,
+      currentCampus: campus,
+      hasRealGpsFix: true,
+      isMockLocation: false,
+      isOutOfCampus: false,
+      distanceToCampusCenter: 0.0,
+      isLoading: false,
+      isSimulatedByAdmin: true,
+      errorMessage: null,
+    );
   }
 
   bool _isPaused = false;
@@ -299,6 +370,8 @@ class LocationNotifier extends StateNotifier<LocationState> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _serviceStatusSubscription?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
   }

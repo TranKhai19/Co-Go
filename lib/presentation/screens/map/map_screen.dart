@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
@@ -169,6 +171,117 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                       ),
                       builder: (_) => AdminSpawnControlSheet(activeCampusId: activeCampus.id),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.location_searching_rounded, color: Colors.blue),
+                  ),
+                  title: const Text('Mô phỏng vị trí GPS tại cơ sở (Admin Test)', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Kiểm tra radar và bắt Cò ngay trong phòng làm việc', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showAdminLocationSimulator(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showAdminLocationSimulator(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Mô phỏng vị trí GPS (Admin Test)',
+                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Dịch chuyển vị trí đến sân trường để kiểm tra radar và bắt Cò:',
+                  style: TextStyle(fontSize: 12, color: GameColors.textMuted),
+                ),
+                const SizedBox(height: 14),
+                ListTile(
+                  leading: const Icon(Icons.place_rounded, color: GameColors.primary),
+                  title: const Text('Cơ sở 120 Hoàng Minh Thảo', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Sân trung tâm (16.04929, 108.16010)', style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(locationProvider.notifier).adminSimulateCampusLocation('120_hoang_minh_thao');
+                    _mapController.move(AppConfig.campusHoangMinhThao, 18.5);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã dịch chuyển vị trí đến 120 Hoàng Minh Thảo.'),
+                        backgroundColor: GameColors.primary,
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.place_rounded, color: Colors.indigo),
+                  title: const Text('Cơ sở 03 & K7/25 Quang Trung', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Sảnh chính trường (16.07462, 108.22285)', style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(locationProvider.notifier).adminSimulateCampusLocation('quang_trung');
+                    _mapController.move(AppConfig.campusQuangTrung, 18.5);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã dịch chuyển vị trí đến 03 Quang Trung.'),
+                        backgroundColor: GameColors.primary,
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.refresh_rounded, color: GameColors.warningRed),
+                  title: const Text('Tắt mô phỏng • Quay về GPS thật của thiết bị',
+                      style: TextStyle(fontWeight: FontWeight.bold, color: GameColors.warningRed)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(locationProvider.notifier).refreshLocation();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã quay về GPS thực tế của thiết bị.'),
+                      ),
                     );
                   },
                 ),
@@ -703,6 +816,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                             ),
                           ),
                         ),
+                        if (locationState.isGpsServiceDisabled && !kIsWeb)
+                          TextButton(
+                            onPressed: () => Geolocator.openLocationSettings(),
+                            child: const Text('Bật GPS',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold)),
+                          )
+                        else if (locationState.isPermissionDeniedForever && !kIsWeb)
+                          TextButton(
+                            onPressed: () => Geolocator.openAppSettings(),
+                            child: const Text('Mở Quyền',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold)),
+                          ),
                         TextButton(
                           onPressed: () => ref
                               .read(locationProvider.notifier)
@@ -711,6 +840,44 @@ class _MapScreenState extends ConsumerState<MapScreen>
                               style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  )
+                // Thông báo khi Admin đang bật chế độ mô phỏng vị trí
+                else if (locationState.isSimulatedByAdmin)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.indigo.shade700,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: GameColors.softShadow(0.12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_searching_rounded, color: Colors.white, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Admin Test: Đang mô phỏng vị trí tại ${locationState.currentCampus?.name}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref.read(locationProvider.notifier).refreshLocation(),
+                          child: const Text(
+                            'Về GPS thật',
+                            style: TextStyle(
+                              color: Colors.amberAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11.5,
+                            ),
+                          ),
                         ),
                       ],
                     ),
