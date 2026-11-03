@@ -841,6 +841,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold)),
                         ),
+                        if (isAdmin || kDebugMode || defaultTargetPlatform == TargetPlatform.iOS)
+                          TextButton(
+                            onPressed: () => _showAdminLocationSimulator(context),
+                            child: const Text('Test cơ sở',
+                                style: TextStyle(
+                                    color: Colors.amberAccent,
+                                    fontWeight: FontWeight.bold)),
+                          ),
                       ],
                     ),
                   )

@@ -74,6 +74,8 @@ class LocationNotifier extends StateNotifier<LocationState>
     with WidgetsBindingObserver {
   StreamSubscription<Position>? _positionSubscription;
   StreamSubscription<ServiceStatus>? _serviceStatusSubscription;
+  ServiceStatus? _lastServiceStatus;
+  bool _isInitializing = false;
 
   LocationNotifier()
       : super(LocationState(
@@ -94,7 +96,11 @@ class LocationNotifier extends StateNotifier<LocationState>
         _serviceStatusSubscription =
             Geolocator.getServiceStatusStream().listen((status) {
           debugPrint('[LocationNotifier] Service status changed: $status');
-          if (status == ServiceStatus.enabled) {
+          final wasDisabled = _lastServiceStatus == ServiceStatus.disabled;
+          _lastServiceStatus = status;
+
+          // Chỉ kích hoạt lại nếu thực sự vừa chuyển từ TẮT sang BẬT
+          if (status == ServiceStatus.enabled && wasDisabled) {
             _initLocation();
           } else if (status == ServiceStatus.disabled) {
             state = state.copyWith(
@@ -123,16 +129,21 @@ class LocationNotifier extends StateNotifier<LocationState>
   Future<void> _initLocation() async {
     // Nếu Admin đang bật chế độ mô phỏng vị trí kiểm thử, không tự ghi đè
     if (state.isSimulatedByAdmin) return;
-
-    state = state.copyWith(
-      isLoading: true,
-      errorMessage: null,
-      isGpsServiceDisabled: false,
-      isPermissionDeniedForever: false,
-      isOutOfCampus: !state.hasRealGpsFix ? true : state.isOutOfCampus,
-    );
+    if (_isInitializing) {
+      debugPrint('[LocationNotifier] _initLocation already in progress, skipping duplicate call.');
+      return;
+    }
+    _isInitializing = true;
 
     try {
+      state = state.copyWith(
+        isLoading: true,
+        errorMessage: null,
+        isGpsServiceDisabled: false,
+        isPermissionDeniedForever: false,
+        isOutOfCampus: !state.hasRealGpsFix ? true : state.isOutOfCampus,
+      );
+
       // 1. Kiểm tra dịch vụ định vị (Chỉ chạy trên Mobile, Web do trình duyệt quản lý)
       if (!kIsWeb) {
         bool serviceEnabled = false;
@@ -224,7 +235,7 @@ class LocationNotifier extends StateNotifier<LocationState>
           defaultTargetPlatform == TargetPlatform.macOS) {
         locationSettings = AppleSettings(
           accuracy: LocationAccuracy.best,
-          activityType: ActivityType.fitness,
+          activityType: ActivityType.other, // Dùng other để không bị CoreLocation ngắt khi đứng yên
           distanceFilter: 0,
           pauseLocationUpdatesAutomatically: false,
         );
@@ -253,10 +264,8 @@ class LocationNotifier extends StateNotifier<LocationState>
       // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix) với fallback 2 tầng
       try {
         final currentPos = await Geolocator.getCurrentPosition(
-          locationSettings: kIsWeb
-              ? const LocationSettings(accuracy: LocationAccuracy.medium)
-              : const LocationSettings(accuracy: LocationAccuracy.high),
-        ).timeout(kIsWeb ? const Duration(seconds: 10) : const Duration(seconds: 12));
+          locationSettings: locationSettings,
+        ).timeout(const Duration(seconds: 10));
         debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
         _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
@@ -274,7 +283,9 @@ class LocationNotifier extends StateNotifier<LocationState>
               isLoading: false,
               hasRealGpsFix: false,
               isOutOfCampus: true,
-              errorMessage: 'Đang đợi thiết bị khóa tín hiệu vị trí GPS... Hãy thử di chuyển hoặc bấm "Thử lại".',
+              errorMessage: defaultTargetPlatform == TargetPlatform.iOS
+                  ? 'Đang chờ GPS... Nếu dùng iOS Simulator: Chọn menu Features > Location > Custom Location hoặc bấm "Vào trường test".'
+                  : 'Đang đợi thiết bị khóa tín hiệu vị trí GPS... Hãy thử di chuyển hoặc bấm "Thử lại".',
             );
           }
         }
@@ -289,6 +300,8 @@ class LocationNotifier extends StateNotifier<LocationState>
           errorMessage: 'Không thể kết nối GPS: $e',
         );
       }
+    } finally {
+      _isInitializing = false;
     }
   }
 

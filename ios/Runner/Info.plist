@@ -30,6 +30,10 @@
 	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để phát hiện Cò xung quanh khuôn viên trường.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để cảnh báo radar khi có Cò lân cận.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để cập nhật Cò xung quanh khi di chuyển.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Ứng dụng Bắt Cò DTU cần vị trí của bạn để phát hiện Cò xung quanh khuôn viên trường.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
