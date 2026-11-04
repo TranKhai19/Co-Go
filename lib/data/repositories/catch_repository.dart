@@ -52,30 +52,33 @@ class CatchRepository {
     required double userLng,
     double catchBonus = 0.0,
     bool minigameWon = false,
+    bool isAdmin = false,
   }) async {
     final client = SupabaseService.client;
     final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
 
     final userPos = LatLng(userLat, userLng);
-
-    // 1. Kiểm tra Geofence: Phải ở trong khuôn viên trường DTU (dung sai tối đa 5m)
-    if (!GeoUtils.isWithinDTUCampus(userPos)) {
-      return const CatchResult(
-        success: false,
-        fled: true,
-        message: 'Bạn đang ở ngoài khuôn viên trường ĐH Duy Tân! Hãy vào trong trường để bắt Cò.',
-      );
-    }
-
-    // 2. Kiểm tra cự ly bắt (trong bán kính cho phép)
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 
-    if (distance > AppConfig.maxCatchDistanceMeters && !minigameWon) {
-      return CatchResult(
-        success: false,
-        message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(1)}m (hiện cách ${distance.toStringAsFixed(1)}m).',
-      );
+    // Với Admin: Bỏ qua hoàn toàn kiểm tra khoảng cách và geofence
+    if (!isAdmin) {
+      // 1. Kiểm tra Geofence: Phải ở trong khuôn viên trường DTU (dung sai tối đa 5m)
+      if (!GeoUtils.isWithinDTUCampus(userPos)) {
+        return const CatchResult(
+          success: false,
+          fled: true,
+          message: 'Bạn đang ở ngoài khuôn viên trường ĐH Duy Tân! Hãy vào trong trường để bắt Cò.',
+        );
+      }
+
+      // 2. Kiểm tra cự ly bắt (trong bán kính cho phép)
+      if (distance > AppConfig.maxCatchDistanceMeters && !minigameWon) {
+        return CatchResult(
+          success: false,
+          message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(1)}m (hiện cách ${distance.toStringAsFixed(1)}m).',
+        );
+      }
     }
 
     final coName = spawn.coType?.name ?? 'Cò DTU';

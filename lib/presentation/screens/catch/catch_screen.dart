@@ -407,34 +407,46 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
   Future<void> _triggerCatchRpc(double catchBonus, {bool minigameWon = true}) async {
     final location = ref.read(locationProvider);
+    final isAdmin = ref.read(authProvider).profile.isAdmin;
 
-    // Anti-cheat verification
-    if (location.isMockLocation) {
-      _showFeedbackDialog(
-        success: false,
-        fled: true,
-        title: 'Phát hiện Giả Lập GPS!',
-        message: 'Hệ thống chống gian lận từ chối ghi nhận thao tác.',
-      );
-      return;
+    // Anti-cheat verification (Sinh viên bắt buộc kiểm tra, Admin được miễn trừ)
+    if (!isAdmin) {
+      if (location.isMockLocation) {
+        _showFeedbackDialog(
+          success: false,
+          fled: true,
+          title: 'Phát hiện Giả Lập GPS!',
+          message: 'Hệ thống chống gian lận từ chối ghi nhận thao tác.',
+        );
+        return;
+      }
+
+      if (!location.hasRealGpsFix || location.isOutOfCampus) {
+        _showFeedbackDialog(
+          success: false,
+          fled: true,
+          title: 'Ngoài Khuôn Viên Trường!',
+          message: 'Bạn phải ở trong phạm vi khuôn viên DTU và có GPS thực tế để bắt Cò.',
+        );
+        return;
+      }
     }
 
-    if (!location.hasRealGpsFix || location.isOutOfCampus) {
-      _showFeedbackDialog(
-        success: false,
-        fled: true,
-        title: 'Ngoài Khuôn Viên Trường!',
-        message: 'Bạn phải ở trong phạm vi khuôn viên DTU và có GPS thực tế để bắt Cò.',
-      );
-      return;
-    }
+    // Nếu là Admin và thiết bị chưa có GPS thật, dùng tọa độ vị trí của con Cò để RPC không bị lỗi
+    final userLat = isAdmin && !location.hasRealGpsFix
+        ? widget.spawn.lat
+        : location.currentPosition.latitude;
+    final userLng = isAdmin && !location.hasRealGpsFix
+        ? widget.spawn.lng
+        : location.currentPosition.longitude;
 
     final result = await _catchRepository.catchCo(
       spawn: widget.spawn,
-      userLat: location.currentPosition.latitude,
-      userLng: location.currentPosition.longitude,
+      userLat: userLat,
+      userLng: userLng,
       catchBonus: catchBonus,
       minigameWon: minigameWon,
+      isAdmin: isAdmin,
     );
 
     if (!mounted) return;

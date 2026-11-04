@@ -551,10 +551,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final authProfile = ref.watch(authProvider).profile;
     final isAdmin = authProfile.isAdmin;
     final userPos = locationState.currentPosition;
+    final hasFixOrAdmin = locationState.hasRealGpsFix || isAdmin;
 
-    // Chỉ hiển thị các con Cò đã xuất hiện trong bán kính 5m quanh người dùng
+    // Với Admin: Hiển thị toàn bộ Cò đang hoạt động (isActive) để kiểm tra, test, quản lý
+    // Với Sinh viên: Chỉ hiển thị các con Cò đã xuất hiện trong bán kính 5m quanh người dùng (isVisible)
     final nearby = spawnState.spawns
-        .where((s) => s.isVisible)
+        .where((s) => isAdmin ? s.isActive : s.isVisible)
         .toList()
       ..sort((a, b) => (a.distanceToUser ?? double.infinity)
           .compareTo(b.distanceToUser ?? double.infinity));
@@ -570,10 +572,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
           .compareTo(b.distanceToUser ?? double.infinity)))
         .firstOrNull;
 
-    final distToTarget = (activeTarget != null && locationState.hasRealGpsFix)
+    final distToTarget = (activeTarget != null && hasFixOrAdmin)
         ? GeoUtils.distanceMeters(userPos, activeTarget.coordinates)
         : double.infinity;
-    final isTargetCatchable = distToTarget <= AppConfig.maxCatchDistanceMeters;
+    final isTargetCatchable = isAdmin || distToTarget <= AppConfig.maxCatchDistanceMeters;
 
     // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên hoặc vị trí thay đổi
     ref.listen<LocationState>(locationProvider, (previous, next) {
@@ -679,7 +681,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
 
               // 3.1 Đường laser chỉ hướng trực tiếp từ người chơi đến Cò mục tiêu (Navigation Guideline)
-              if (locationState.hasRealGpsFix && activeTarget != null && distToTarget <= 60.0)
+              if (hasFixOrAdmin && activeTarget != null && (isAdmin || distToTarget <= 60.0))
                 PolylineLayer(
                   polylines: [
                     Polyline(
@@ -694,11 +696,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ],
                 ),
 
-              // 4. Spawns Markers Layer - CHỈ HIỂN THỊ KHI CÓ GPS THẬT VÀ TRONG BÁN KÍNH 5M
+              // 4. Spawns Markers Layer
               MarkerLayer(
                 markers: [
-                  // User Avatar Marker - Chỉ hiển thị khi có GPS thực tế từ thiết bị
-                  if (locationState.hasRealGpsFix)
+                  // User Avatar Marker - Luôn hiển thị cho Admin, hoặc khi sinh viên có GPS thật
+                  if (locationState.hasRealGpsFix || isAdmin)
                     Marker(
                       point: userPos,
                       width: 50,
@@ -706,9 +708,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       child: _buildUserAvatarMarker(),
                     ),
 
-                  // Cò Active Spawns Markers (ẩn hoàn toàn nếu > 5m hoặc chưa có GPS)
+                  // Cò Active Spawns Markers:
+                  // Admin: Hiển thị TOÀN BỘ Cò đang hoạt động (isActive) để dễ dàng quản lý
+                  // Sinh viên: Chỉ hiển thị khi trong bán kính 5m (isVisible)
                   ...spawnState.spawns
-                      .where((spawn) => spawn.isVisible)
+                      .where((spawn) => isAdmin ? spawn.isActive : spawn.isVisible)
                       .map((spawn) {
                         return Marker(
                           point: spawn.coordinates,
@@ -766,13 +770,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 else ...[
                   _buildTopBar(
                     locationState.currentCampus,
-                    locationState.isOutOfCampus,
+                    !isAdmin && locationState.isOutOfCampus,
                   ),
 
                   // La bàn dẫn đường & Điều hướng phương vị 360° (Navigation Direction HUD)
-                  if (locationState.hasRealGpsFix &&
+                  if (hasFixOrAdmin &&
                       activeTarget != null &&
-                      distToTarget < 120.0)
+                      (isAdmin || distToTarget < 120.0))
                     _buildNavigationHUD(
                       userPos: userPos,
                       target: activeTarget,
@@ -781,8 +785,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     ),
                 ],
 
-                // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền
-                if (!locationState.hasRealGpsFix)
+                // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền (Chỉ hiển thị cho Sinh viên, Admin được miễn trừ)
+                if (!isAdmin && !locationState.hasRealGpsFix)
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -890,15 +894,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       ],
                     ),
                   )
-                // 2. Geofence Out-of-Campus Banner khi đã có GPS thật nhưng ở ngoài trường
-                else if (locationState.isOutOfCampus)
+                // 2. Geofence Out-of-Campus Banner khi đã có GPS thật nhưng ở ngoài trường (Chỉ hiển thị cho Sinh viên)
+                else if (!isAdmin && locationState.isOutOfCampus)
                   GeofenceWarningBanner(
                     distanceMeters: locationState.distanceToCampusCenter,
                     campusName: locationState.currentCampus?.name ?? 'cơ sở DTU',
                   ),
 
-                // Mock Location Anti-cheat Banner
-                if (locationState.isMockLocation)
+                // Mock Location Anti-cheat Banner (Chỉ kiểm tra Sinh viên)
+                if (!isAdmin && locationState.isMockLocation)
                   const MockLocationBanner(),
               ],
             ),
@@ -931,7 +935,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         icon: locationState.isLoading
                             ? Icons.sync_rounded
                             : Icons.my_location_rounded,
-                        color: locationState.hasRealGpsFix
+                        color: hasFixOrAdmin
                             ? GameColors.primary
                             : GameColors.warning,
                         tooltip: 'Định vị của bạn',
@@ -1016,6 +1020,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Widget _buildNearbyPanel(List<ActiveSpawn> nearby) {
+    final isAdmin = ref.watch(authProvider).profile.isAdmin;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
@@ -1068,7 +1073,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
           const SizedBox(height: 10),
           SizedBox(
             height: 92,
-            child: !ref.watch(locationProvider).hasRealGpsFix
+            child: (!isAdmin && !ref.watch(locationProvider).hasRealGpsFix)
                 ? const Center(
                     child: Text(
                       'Đang chờ tín hiệu GPS thực tế...\nVui lòng cấp quyền vị trí để phát hiện Cò trong trường.',
@@ -1079,9 +1084,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 : nearby.isEmpty
                     ? Center(
                         child: Text(
-                          ref.watch(locationProvider).isOutOfCampus
+                          (!isAdmin && ref.watch(locationProvider).isOutOfCampus)
                               ? 'Bạn đang ở ngoài khuôn viên trường.\nHãy di chuyển vào trong trường để bắt Cò!'
-                              : 'Chưa có Cò nào xuất hiện trong bán kính 5m.\nHãy đi lại gần các khu vực trong trường!',
+                              : (isAdmin
+                                  ? 'Chưa có Cò nào trên bản đồ.\nHãy bấm menu Admin để sinh Cò ngay!'
+                                  : 'Chưa có Cò nào xuất hiện trong bán kính 5m.\nHãy đi lại gần các khu vực trong trường!'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: GameColors.textMuted, fontSize: 12),
                         ),
@@ -1094,7 +1101,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       final s = nearby[i];
                       final isCurrentTarget = _targetedSpawnId == s.id;
                       final locState = ref.read(locationProvider);
-                      final bearing = locState.hasRealGpsFix
+                      final bearing = (locState.hasRealGpsFix || isAdmin)
                           ? GeoUtils.calculateBearing(locState.currentPosition, s.coordinates)
                           : 0.0;
                       final dirShort = GeoUtils.getShortCardinalDirection(bearing);
@@ -1104,7 +1111,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         onTap: () {
                           setState(() => _targetedSpawnId = s.id);
                           _mapController.move(s.coordinates, 18.5);
-                          if (s.isWithinRadar) _onCoMarkerTapped(s);
+                          if (isAdmin || s.isWithinRadar) _onCoMarkerTapped(s);
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),

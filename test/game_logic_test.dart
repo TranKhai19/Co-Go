@@ -311,6 +311,40 @@ void main() {
       expect(result.coName, contains('Cò'));
     });
 
+    test('CatchRepository allows Admin to catch from anywhere without geofence constraint', () async {
+      final repo = CatchRepository();
+      final testSpawn = ActiveSpawn(
+        id: 'test_spawn_admin_1',
+        coTypeId: 'co_tan_sinh_vien',
+        lat: 16.04929,
+        lng: 108.16010,
+        isActive: true,
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+      );
+
+      // Tọa độ ở Hà Nội (hoàn toàn ngoài khuôn viên DTU Đà Nẵng) đối với sinh viên thường
+      final studentResult = await repo.catchCo(
+        spawn: testSpawn,
+        userLat: 21.0285,
+        userLng: 105.8542,
+        minigameWon: true,
+        isAdmin: false,
+      );
+      expect(studentResult.success, isFalse);
+      expect(studentResult.fled, isTrue);
+
+      // Cùng tọa độ ngoài khuôn viên nhưng khi isAdmin = true: miễn trừ hoàn toàn, cho phép test
+      final adminResult = await repo.catchCo(
+        spawn: testSpawn,
+        userLat: 21.0285,
+        userLng: 105.8542,
+        minigameWon: true,
+        isAdmin: true,
+      );
+      expect(adminResult.success, isTrue);
+      expect(adminResult.fled, isFalse);
+    });
+
     test('Struggle pull force strictly increases with rarity', () {
       final common = CoBehavior.tanSinhVien;
       final rare = CoBehavior.diemDanhHo;
