@@ -5,6 +5,7 @@ import '../../../../logic/providers/broadcast_provider.dart';
 import '../../../../logic/providers/happy_hour_provider.dart';
 import '../../../../logic/providers/online_presence_provider.dart';
 import '../../../../logic/providers/spawn_provider.dart';
+import '../../support/widgets/admin_feedback_management_sheet.dart';
 
 class AdminLiveOpsSheet extends ConsumerStatefulWidget {
   final String activeCampusId;
@@ -659,6 +660,38 @@ class _AdminLiveOpsSheetState extends ConsumerState<AdminLiveOpsSheet> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+
+              // Nút xem Hộp Thư Phản Hồi Sinh Viên
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.indigo.shade800,
+                    side: BorderSide(color: Colors.indigo.shade300),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.mark_email_unread_rounded, size: 18),
+                  label: const Text(
+                    'Xem Hộp Thư Phản Hồi Sinh Viên',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                      ),
+                      builder: (_) => const SizedBox(
+                        height: 600,
+                        child: AdminFeedbackManagementSheet(),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
           ),

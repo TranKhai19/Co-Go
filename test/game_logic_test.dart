@@ -7,7 +7,9 @@ import 'package:co_dtu/core/utils/geo_utils.dart';
 import 'package:co_dtu/data/models/active_spawn.dart';
 import 'package:co_dtu/data/models/co_type.dart';
 import 'package:co_dtu/data/models/reward.dart';
+import 'package:co_dtu/data/models/user_feedback.dart';
 import 'package:co_dtu/data/repositories/catch_repository.dart';
+import 'package:co_dtu/data/repositories/feedback_repository.dart';
 import 'package:co_dtu/data/repositories/spawn_repository.dart';
 import 'package:co_dtu/logic/catch/co_behavior.dart';
 import 'package:co_dtu/logic/providers/happy_hour_provider.dart';
@@ -459,6 +461,41 @@ void main() {
       // Điểm xa bên ngoài -> PHẢI BỊ TỪ CHỐI
       const outsidePoint = LatLng(16.0480, 108.1600);
       expect(GeoUtils.isPointInPolygon(outsidePoint, boundary), isFalse);
+    });
+  });
+
+  group('User Feedback & Admin Reply System', () {
+    test('Submit feedback and verify admin reply email and fields', () async {
+      final repo = FeedbackRepository();
+      final fb = await repo.submitFeedback(
+        studentId: '26219999999',
+        displayName: 'Lê Văn Cường',
+        category: 'Lỗi bắt Cò / GPS',
+        message: 'Ứng dụng không nhận diện được khi em đứng trước Hội trường Tòa D.',
+        userContactEmail: 'cuong.le@dtu.edu.vn',
+        adminReplyEmail: 'storkhunting@gmail.com',
+      );
+
+      expect(fb.id, startsWith('DTU-'));
+      expect(fb.status, equals('pending'));
+      expect(fb.userContactEmail, equals('cuong.le@dtu.edu.vn'));
+      expect(fb.adminReplyEmail, equals('storkhunting@gmail.com'));
+      expect(fb.isReplied, isFalse);
+
+      // Admin trả lời phản hồi
+      await repo.adminReplyFeedback(
+        feedbackId: fb.id,
+        replyMessage: 'Admin đã ghi nhận và tinh chỉnh lại tọa độ đón sóng cho Tòa D.',
+        adminReplyEmail: 'storkhunting@gmail.com',
+      );
+
+      final allFeedbacks = await repo.fetchAllFeedbacks();
+      final updated = allFeedbacks.firstWhere((f) => f.id == fb.id);
+      expect(updated.status, equals('replied'));
+      expect(updated.isReplied, isTrue);
+      expect(updated.adminReply, contains('Admin đã ghi nhận'));
+      expect(updated.adminReplyEmail, equals('storkhunting@gmail.com'));
+      expect(updated.adminRepliedAt, isNotNull);
     });
   });
 }

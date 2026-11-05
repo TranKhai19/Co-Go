@@ -19,6 +19,7 @@ import '../../../logic/providers/online_presence_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../catch/catch_launcher.dart';
+import '../support/widgets/admin_feedback_management_sheet.dart';
 import 'widgets/admin_boundary_drawing_bar.dart';
 import 'widgets/admin_live_ops_sheet.dart';
 import 'widgets/admin_spawn_control_sheet.dart';
@@ -403,6 +404,36 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   onTap: () {
                     Navigator.pop(ctx);
                     _showAdminLiveOps(context);
+                  },
+                ),
+                const Divider(height: 1),
+
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.mark_email_unread_rounded, color: Colors.teal),
+                  ),
+                  title: const Text('Hộp Thư Phản Hồi Sinh Viên', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Xem danh sách góp ý & trả lời thắc mắc của sinh viên', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                      ),
+                      builder: (_) => const SizedBox(
+                        height: 600,
+                        child: AdminFeedbackManagementSheet(),
+                      ),
+                    );
                   },
                 ),
                 const Divider(height: 1),

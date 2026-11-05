@@ -18,6 +18,8 @@ class UserProfile {
   });
 
   bool get isAdmin => role == 'admin';
+  String get displayName => fullName;
+  String get email => studentId.contains('@') ? studentId : '$studentId@dtu.edu.vn';
 
   UserProfile copyWith({
     String? id,
