@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/game_colors.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
