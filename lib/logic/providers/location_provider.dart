@@ -96,18 +96,22 @@ class LocationNotifier extends StateNotifier<LocationState>
         _serviceStatusSubscription =
             Geolocator.getServiceStatusStream().listen((status) {
           debugPrint('[LocationNotifier] Service status changed: $status');
-          final wasDisabled = _lastServiceStatus == ServiceStatus.disabled;
           _lastServiceStatus = status;
 
-          // Chỉ kích hoạt lại nếu thực sự vừa chuyển từ TẮT sang BẬT
-          if (status == ServiceStatus.enabled && wasDisabled) {
+          if (status == ServiceStatus.enabled) {
+            // Khi thiết bị bật GPS -> Tự động kích hoạt lại lấy vị trí ngay lập tức
+            state = state.copyWith(
+              isGpsServiceDisabled: false,
+              errorMessage: null,
+            );
+            _isInitializing = false;
             _initLocation();
           } else if (status == ServiceStatus.disabled) {
             state = state.copyWith(
               hasRealGpsFix: false,
               isOutOfCampus: true,
               isGpsServiceDisabled: true,
-              errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị vừa bị tắt.',
+              errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
             );
           }
         });
@@ -121,6 +125,7 @@ class LocationNotifier extends StateNotifier<LocationState>
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
     if (lifecycleState == AppLifecycleState.resumed) {
       debugPrint('[LocationNotifier] App resumed, re-evaluating GPS...');
+      _isInitializing = false;
       _initLocation();
     }
   }
@@ -182,7 +187,7 @@ class LocationNotifier extends StateNotifier<LocationState>
         }
       }
 
-      if (permission == LocationPermission.denied) {
+      if (permission == LocationPermission.denied && !kIsWeb) {
         state = state.copyWith(
           isLoading: false,
           hasRealGpsFix: false,
@@ -216,33 +221,35 @@ class LocationNotifier extends StateNotifier<LocationState>
         }
       }
 
-      // 4. Cấu hình LocationSettings (ĐẶT distanceFilter: 0 ĐỂ ĐẢM BẢO KHÔNG BỎ SÓT KHI ĐỨNG YÊN)
+      // 4. Cấu hình LocationSettings (Dùng accuracy: high để nhận diện cả qua Wi-Fi / Cell tower trong nhà)
       late LocationSettings locationSettings;
       if (kIsWeb) {
-        // Trên Web: Dùng medium để giải quyết qua Wi-Fi / IP nhanh chóng, không bị treo
         locationSettings = const LocationSettings(
           accuracy: LocationAccuracy.medium,
           distanceFilter: 0,
+          timeLimit: Duration(seconds: 8),
         );
       } else if (defaultTargetPlatform == TargetPlatform.android) {
         locationSettings = AndroidSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 0,
           intervalDuration: const Duration(seconds: 1),
-          forceLocationManager: false,
+          timeLimit: const Duration(seconds: 8),
         );
       } else if (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS) {
         locationSettings = AppleSettings(
-          accuracy: LocationAccuracy.best,
-          activityType: ActivityType.other, // Dùng other để không bị CoreLocation ngắt khi đứng yên
+          accuracy: LocationAccuracy.high, // Không dùng .best vì sẽ khóa chặt đợi vệ tinh ngoài trời
+          activityType: ActivityType.other,
           distanceFilter: 0,
           pauseLocationUpdatesAutomatically: false,
+          timeLimit: const Duration(seconds: 8),
         );
       } else {
         locationSettings = const LocationSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 0,
+          timeLimit: Duration(seconds: 8),
         );
       }
 
@@ -261,32 +268,33 @@ class LocationNotifier extends StateNotifier<LocationState>
         cancelOnError: false,
       );
 
-      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix) với fallback 2 tầng
+      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix) với fallback
       try {
         final currentPos = await Geolocator.getCurrentPosition(
           locationSettings: locationSettings,
-        ).timeout(const Duration(seconds: 10));
+        );
         debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
         _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
-        debugPrint('[LocationNotifier] High-accuracy timeout/error ($e), thử chế độ Balanced/Medium...');
-        try {
-          final fastPos = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
-          ).timeout(const Duration(seconds: 8));
-          debugPrint('[LocationNotifier] Balanced GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
-          _updatePosition(fastPos, isRealFix: true);
-        } catch (e2) {
-          debugPrint('[LocationNotifier] Medium-accuracy fallback also failed: $e2');
-          if (!state.hasRealGpsFix) {
-            state = state.copyWith(
-              isLoading: false,
-              hasRealGpsFix: false,
-              isOutOfCampus: true,
-              errorMessage: defaultTargetPlatform == TargetPlatform.iOS
-                  ? 'Đang chờ GPS... Nếu dùng iOS Simulator: Chọn menu Features > Location > Custom Location hoặc bấm "Vào trường test".'
-                  : 'Đang đợi thiết bị khóa tín hiệu vị trí GPS... Hãy thử di chuyển hoặc bấm "Thử lại".',
+        debugPrint('[LocationNotifier] Primary getCurrentPosition error ($e), trying balanced/low...');
+        if (!state.hasRealGpsFix) {
+          try {
+            final fastPos = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.low,
+                timeLimit: Duration(seconds: 5),
+              ),
             );
+            debugPrint('[LocationNotifier] Balanced/Low GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
+            _updatePosition(fastPos, isRealFix: true);
+          } catch (e2) {
+            debugPrint('[LocationNotifier] Low fallback also failed: $e2');
+            if (!state.hasRealGpsFix) {
+              state = state.copyWith(
+                isLoading: false,
+                errorMessage: 'Chưa khóa được tín hiệu vị trí GPS. Hãy thử di chuyển hoặc bấm "Thử lại".',
+              );
+            }
           }
         }
       }
@@ -336,9 +344,14 @@ class LocationNotifier extends StateNotifier<LocationState>
     );
   }
 
-  /// Bắt buộc làm mới vị trí GPS ngay lập tức (khi người dùng bấm nút Định vị)
+  /// Bắt buộc làm mới vị trí GPS ngay lập tức (khi người dùng bấm nút Định vị hoặc Thử lại)
   Future<void> refreshLocation() async {
-    state = state.copyWith(isSimulatedByAdmin: false);
+    state = state.copyWith(
+      isSimulatedByAdmin: false,
+      isLoading: true,
+      errorMessage: null,
+    );
+    _isInitializing = false;
     await _initLocation();
   }
 
