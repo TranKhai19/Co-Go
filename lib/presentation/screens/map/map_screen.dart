@@ -553,16 +553,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final userPos = locationState.currentPosition;
     final hasFixOrAdmin = locationState.hasRealGpsFix || isAdmin;
 
-    // Với Admin: Hiển thị toàn bộ Cò đang hoạt động (isActive) để kiểm tra, test, quản lý
-    // Với Sinh viên: Chỉ hiển thị các con Cò đã xuất hiện trong bán kính 5m quanh người dùng (isVisible)
-    final nearby = spawnState.spawns
-        .where((s) => isAdmin ? s.isActive : s.isVisible)
+    // Phân tách cơ sở rõ ràng: Người chơi ở cơ sở nào thì CHỈ thấy Cò của cơ sở đó
+    final currentCampus = locationState.currentCampus ?? AppConfig.campuses.first;
+    final isCurrentCampusQt = currentCampus.id == 'quang_trung';
+    final campusSpawns = spawnState.spawns.where((s) {
+      final isQt = s.lat > 16.07;
+      return isCurrentCampusQt ? isQt : !isQt;
+    }).toList();
+
+    // Danh sách Cò trong khay: CHỈ hiển thị các con Cò đã vào bán kính 5m (isVisible)
+    final nearby = campusSpawns
+        .where((s) => s.isVisible)
         .toList()
       ..sort((a, b) => (a.distanceToUser ?? double.infinity)
           .compareTo(b.distanceToUser ?? double.infinity));
 
     // Xác định Cò đang được nhắm tới hoặc Cò gần nhất để điều hướng la bàn dẫn đường
-    final activeSpawns = spawnState.spawns.where((s) => s.isActive).toList();
+    final activeSpawns = campusSpawns.where((s) => s.isActive).toList();
     ActiveSpawn? activeTarget;
     if (_targetedSpawnId != null) {
       activeTarget = activeSpawns.where((s) => s.id == _targetedSpawnId).firstOrNull;
@@ -575,7 +582,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final distToTarget = (activeTarget != null && hasFixOrAdmin)
         ? GeoUtils.distanceMeters(userPos, activeTarget.coordinates)
         : double.infinity;
-    final isTargetCatchable = isAdmin || distToTarget <= AppConfig.maxCatchDistanceMeters;
+    final isTargetCatchable = distToTarget <= AppConfig.spawnVisibilityRadiusMeters;
 
     // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên hoặc vị trí thay đổi
     ref.listen<LocationState>(locationProvider, (previous, next) {
@@ -708,10 +715,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       child: _buildUserAvatarMarker(),
                     ),
 
-                  // Cò Active Spawns Markers:
-                  // Admin: Hiển thị TOÀN BỘ Cò đang hoạt động (isActive) để dễ dàng quản lý
+                  // Cò Active Spawns Markers của cơ sở hiện tại:
                   // Sinh viên: Chỉ hiển thị khi trong bán kính 5m (isVisible)
-                  ...spawnState.spawns
+                  // Admin: Hiển thị các Cò trong cơ sở đó để giám sát phân bổ
+                  ...campusSpawns
                       .where((spawn) => isAdmin ? spawn.isActive : spawn.isVisible)
                       .map((spawn) {
                         return Marker(
@@ -1103,7 +1110,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         onTap: () {
                           setState(() => _targetedSpawnId = s.id);
                           _mapController.move(s.coordinates, 18.5);
-                          if (isAdmin || s.isWithinRadar) _onCoMarkerTapped(s);
+                          if (s.isVisible) _onCoMarkerTapped(s);
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),

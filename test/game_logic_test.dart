@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:co_dtu/core/config/app_config.dart';
 import 'package:co_dtu/core/utils/geo_utils.dart';
 import 'package:co_dtu/data/models/active_spawn.dart';
@@ -11,6 +12,8 @@ import 'package:co_dtu/data/repositories/spawn_repository.dart';
 import 'package:co_dtu/logic/catch/co_behavior.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   group('Geofence & Location Validation', () {
     test('Campus center is within DTU campus allowed radius', () {
       expect(GeoUtils.isWithinDTUCampus(AppConfig.campusCenter), isTrue);
@@ -311,10 +314,11 @@ void main() {
       expect(result.coName, contains('Cò'));
     });
 
-    test('CatchRepository allows Admin to catch from anywhere without geofence constraint', () async {
+    test('CatchRepository blocks catching Cò from a different campus', () async {
       final repo = CatchRepository();
-      final testSpawn = ActiveSpawn(
-        id: 'test_spawn_admin_1',
+      // Con Cò ở cơ sở 120 Hoàng Minh Thảo
+      final hmtSpawn = ActiveSpawn(
+        id: 'test_hmt_spawn',
         coTypeId: 'co_tan_sinh_vien',
         lat: 16.04929,
         lng: 108.16010,
@@ -322,27 +326,41 @@ void main() {
         expiresAt: DateTime.now().add(const Duration(minutes: 10)),
       );
 
-      // Tọa độ ở Hà Nội (hoàn toàn ngoài khuôn viên DTU Đà Nẵng) đối với sinh viên thường
-      final studentResult = await repo.catchCo(
-        spawn: testSpawn,
-        userLat: 21.0285,
-        userLng: 105.8542,
+      // Người chơi đang đứng ở cơ sở 03 Quang Trung (~7.3km xa)
+      final result = await repo.catchCo(
+        spawn: hmtSpawn,
+        userLat: 16.07478,
+        userLng: 108.22285,
         minigameWon: true,
-        isAdmin: false,
       );
-      expect(studentResult.success, isFalse);
-      expect(studentResult.fled, isTrue);
 
-      // Cùng tọa độ ngoài khuôn viên nhưng khi isAdmin = true: miễn trừ hoàn toàn, cho phép test
-      final adminResult = await repo.catchCo(
-        spawn: testSpawn,
-        userLat: 21.0285,
-        userLng: 105.8542,
-        minigameWon: true,
-        isAdmin: true,
+      expect(result.success, isFalse);
+      expect(result.fled, isTrue);
+      expect(result.message, contains('Quang Trung'));
+      expect(result.message, contains('Hoàng Minh Thảo'));
+    });
+
+    test('CatchRepository blocks catching Cò when outside 5m radius', () async {
+      final repo = CatchRepository();
+      final spawn = ActiveSpawn(
+        id: 'test_spawn_dist',
+        coTypeId: 'co_tan_sinh_vien',
+        lat: 16.04929,
+        lng: 108.16010,
+        isActive: true,
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
       );
-      expect(adminResult.success, isTrue);
-      expect(adminResult.fled, isFalse);
+
+      // Người chơi cách Cò ~15m (trong cùng cơ sở 120 HMT nhưng ngoài 5m)
+      final result = await repo.catchCo(
+        spawn: spawn,
+        userLat: 16.04929 + 0.000135,
+        userLng: 108.16010,
+        minigameWon: false,
+      );
+
+      expect(result.success, isFalse);
+      expect(result.message, contains('5m'));
     });
 
     test('Struggle pull force strictly increases with rarity', () {

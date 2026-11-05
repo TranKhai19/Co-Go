@@ -52,7 +52,6 @@ class CatchRepository {
     required double userLng,
     double catchBonus = 0.0,
     bool minigameWon = false,
-    bool isAdmin = false,
   }) async {
     final client = SupabaseService.client;
     final bonus = catchBonus.clamp(0.0, maxCatchBonus).toDouble();
@@ -61,24 +60,32 @@ class CatchRepository {
     final spawnPos = LatLng(spawn.lat, spawn.lng);
     final distance = GeoUtils.distanceMeters(userPos, spawnPos);
 
-    // Với Admin: Bỏ qua hoàn toàn kiểm tra khoảng cách và geofence
-    if (!isAdmin) {
-      // 1. Kiểm tra Geofence: Phải ở trong khuôn viên trường DTU (dung sai tối đa 5m)
-      if (!GeoUtils.isWithinDTUCampus(userPos)) {
-        return const CatchResult(
-          success: false,
-          fled: true,
-          message: 'Bạn đang ở ngoài khuôn viên trường ĐH Duy Tân! Hãy vào trong trường để bắt Cò.',
-        );
-      }
+    // 1. Kiểm tra Geofence: Phải ở trong khuôn viên trường DTU (dung sai tối đa 5m)
+    if (!GeoUtils.isWithinDTUCampus(userPos)) {
+      return const CatchResult(
+        success: false,
+        fled: true,
+        message: 'Bạn đang ở ngoài khuôn viên trường ĐH Duy Tân! Hãy vào trong trường để bắt Cò.',
+      );
+    }
 
-      // 2. Kiểm tra cự ly bắt (trong bán kính cho phép)
-      if (distance > AppConfig.maxCatchDistanceMeters && !minigameWon) {
-        return CatchResult(
-          success: false,
-          message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(1)}m (hiện cách ${distance.toStringAsFixed(1)}m).',
-        );
-      }
+    // 2. Kiểm tra đồng nhất cơ sở: Người chơi ở cơ sở nào chỉ bắt Cò cơ sở đó
+    final userCampus = GeoUtils.getNearestCampus(userPos);
+    final spawnCampus = GeoUtils.getNearestCampus(spawnPos);
+    if (userCampus.id != spawnCampus.id) {
+      return CatchResult(
+        success: false,
+        fled: true,
+        message: 'Bạn đang ở ${userCampus.name}, không thể bắt Cò tại ${spawnCampus.name} (cách ${GeoUtils.formatDistance(distance)})!',
+      );
+    }
+
+    // 3. Kiểm tra cự ly bắt: Phải trong bán kính phát hiện 5m
+    if (distance > AppConfig.spawnVisibilityRadiusMeters && !minigameWon) {
+      return CatchResult(
+        success: false,
+        message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi 5m (hiện cách ${distance.toStringAsFixed(1)}m).',
+      );
     }
 
     final coName = spawn.coType?.name ?? 'Cò DTU';

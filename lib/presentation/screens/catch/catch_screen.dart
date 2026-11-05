@@ -407,38 +407,54 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
 
   Future<void> _triggerCatchRpc(double catchBonus, {bool minigameWon = true}) async {
     final location = ref.read(locationProvider);
-    final isAdmin = ref.read(authProvider).profile.isAdmin;
-
-    // Anti-cheat verification (Sinh viên bắt buộc kiểm tra, Admin được miễn trừ)
-    if (!isAdmin) {
-      if (location.isMockLocation) {
-        _showFeedbackDialog(
-          success: false,
-          fled: true,
-          title: 'Phát hiện Giả Lập GPS!',
-          message: 'Hệ thống chống gian lận từ chối ghi nhận thao tác.',
-        );
-        return;
-      }
-
-      if (!location.hasRealGpsFix || location.isOutOfCampus) {
-        _showFeedbackDialog(
-          success: false,
-          fled: true,
-          title: 'Ngoài Khuôn Viên Trường!',
-          message: 'Bạn phải ở trong phạm vi khuôn viên DTU và có GPS thực tế để bắt Cò.',
-        );
-        return;
-      }
+    // Anti-cheat & Geofence verification
+    if (location.isMockLocation) {
+      _showFeedbackDialog(
+        success: false,
+        fled: true,
+        title: 'Phát hiện Giả Lập GPS!',
+        message: 'Hệ thống chống gian lận từ chối ghi nhận thao tác.',
+      );
+      return;
     }
 
-    // Nếu là Admin và thiết bị chưa có GPS thật, dùng tọa độ vị trí của con Cò để RPC không bị lỗi
-    final userLat = isAdmin && !location.hasRealGpsFix
-        ? widget.spawn.lat
-        : location.currentPosition.latitude;
-    final userLng = isAdmin && !location.hasRealGpsFix
-        ? widget.spawn.lng
-        : location.currentPosition.longitude;
+    if (!location.hasRealGpsFix || location.isOutOfCampus) {
+      _showFeedbackDialog(
+        success: false,
+        fled: true,
+        title: 'Ngoài Khuôn Viên Trường!',
+        message: 'Bạn phải ở trong phạm vi khuôn viên DTU và có GPS thực tế để bắt Cò.',
+      );
+      return;
+    }
+
+    // Kiểm tra đồng nhất cơ sở (Quang Trung vs 120 Hoàng Minh Thảo)
+    final userCampus = location.currentCampus ?? GeoUtils.getNearestCampus(location.currentPosition);
+    final spawnCampus = GeoUtils.getNearestCampus(widget.spawn.coordinates);
+    if (userCampus.id != spawnCampus.id) {
+      _showFeedbackDialog(
+        success: false,
+        fled: true,
+        title: 'Sai Cơ Sở!',
+        message: 'Bạn đang ở ${userCampus.name}, không thể bắt Cò tại ${spawnCampus.name}.',
+      );
+      return;
+    }
+
+    // Kiểm tra bán kính 5m nghiêm ngặt
+    final distance = GeoUtils.distanceMeters(location.currentPosition, widget.spawn.coordinates);
+    if (distance > AppConfig.spawnVisibilityRadiusMeters) {
+      _showFeedbackDialog(
+        success: false,
+        fled: true,
+        title: 'Ngoài Bán Kính 5m!',
+        message: 'Mục tiêu ở cách bạn ${GeoUtils.formatDistance(distance)}. Hãy lại gần trong bán kính 5m để bắt Cò.',
+      );
+      return;
+    }
+
+    final userLat = location.currentPosition.latitude;
+    final userLng = location.currentPosition.longitude;
 
     final result = await _catchRepository.catchCo(
       spawn: widget.spawn,
@@ -446,7 +462,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       userLng: userLng,
       catchBonus: catchBonus,
       minigameWon: minigameWon,
-      isAdmin: isAdmin,
     );
 
     if (!mounted) return;

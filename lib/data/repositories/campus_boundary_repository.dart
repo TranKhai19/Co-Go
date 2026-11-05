@@ -22,11 +22,14 @@ class BoundarySaveResult {
 class CampusBoundaryRepository {
   static const String _storageKey = 'co_go_campus_boundaries_cache';
 
+  static final CampusBoundaryRepository _instance = CampusBoundaryRepository._internal();
+  factory CampusBoundaryRepository() => _instance;
+
   /// Map of campusId -> List<LatLng> polygon points
   final Map<String, List<LatLng>> _boundaryPolygons = {};
   bool _isCacheLoaded = false;
 
-  CampusBoundaryRepository() {
+  CampusBoundaryRepository._internal() {
     _initDefaults();
     _loadFromCache();
   }

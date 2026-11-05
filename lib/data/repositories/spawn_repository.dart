@@ -125,12 +125,27 @@ class SpawnRepository {
       final client = SupabaseService.client;
       if (client != null) {
         try {
-          await client
-              .from('active_spawns')
-              .update({'is_active': false})
-              .inFilter('id', idsToRemove.toList());
+          final res = await client.from('v_active_spawns').select('id, lat, lng').eq('is_active', true);
+          final supabaseIdsToDeactivate = <String>[];
+          for (final row in (res as List)) {
+            final lat = (row['lat'] as num).toDouble();
+            final lng = (row['lng'] as num).toDouble();
+            final isQuangTrung = lat > 16.07;
+            final matches = (campusId == 'quang_trung' && isQuangTrung) ||
+                (campusId == '120_hoang_minh_thao' && !isQuangTrung);
+            if (matches && !GeoUtils.isPointInPolygon(LatLng(lat, lng), boundary)) {
+              supabaseIdsToDeactivate.add(row['id'] as String);
+            }
+          }
+          if (supabaseIdsToDeactivate.isNotEmpty) {
+            await client
+                .from('active_spawns')
+                .update({'is_active': false})
+                .inFilter('id', supabaseIdsToDeactivate);
+            debugPrint('[SpawnRepository] Deactivated ${supabaseIdsToDeactivate.length} out-of-boundary spawns in Supabase.');
+          }
         } catch (e) {
-          debugPrint('[SpawnRepository] Error pruning spawns from Supabase: $e');
+          debugPrint('[SpawnRepository] Error pruning Supabase spawns: $e');
         }
       }
       debugPrint('[SpawnRepository] Pruned ${toRemove.length} spawns outside boundary for $campusId');
@@ -222,8 +237,40 @@ class SpawnRepository {
 
     if (clearExisting) {
       _localSpawns.removeWhere((s) => campusId == 'quang_trung' ? s.lat > 16.07 : s.lat < 16.07);
+
+      if (client != null) {
+        try {
+          final res = await client.from('v_active_spawns').select('id, lat').eq('is_active', true);
+          final toDeactivate = (res as List)
+              .where((r) {
+                final lat = (r['lat'] as num).toDouble();
+                return campusId == 'quang_trung' ? lat > 16.07 : lat < 16.07;
+              })
+              .map((r) => r['id'] as String)
+              .toList();
+          if (toDeactivate.isNotEmpty) {
+            await client.from('active_spawns').update({'is_active': false}).inFilter('id', toDeactivate);
+            debugPrint('[SpawnRepository] Cleared ${toDeactivate.length} existing spawns in Supabase for $campusId');
+          }
+        } catch (e) {
+          debugPrint('[SpawnRepository] Error clearing old campus spawns in Supabase: $e');
+        }
+      }
     }
     _localSpawns.addAll(newSpawns);
+  }
+
+  /// Lọc nghiêm ngặt: Chỉ giữ lại Cò nằm 100% bên trong đa giác ranh giới của cơ sở
+  List<ActiveSpawn> _filterOnlySpawnsInsideBoundary(List<ActiveSpawn> spawns) {
+    final qtBoundary = CampusBoundaryRepository().getPolygon('quang_trung');
+    final hmtBoundary = CampusBoundaryRepository().getPolygon('120_hoang_minh_thao');
+
+    return spawns.where((spawn) {
+      final loc = LatLng(spawn.lat, spawn.lng);
+      final isQuangTrung = spawn.lat > 16.07;
+      final boundary = isQuangTrung ? qtBoundary : hmtBoundary;
+      return GeoUtils.isPointInPolygon(loc, boundary);
+    }).toList();
   }
 
   /// Fetch active spawns from Supabase or fallback to seed data
@@ -271,12 +318,15 @@ class SpawnRepository {
           // Preserve any inactive state marked locally
           final inactiveIds =
               _localSpawns.where((s) => !s.isActive).map((s) => s.id).toSet();
-          _localSpawns = merged.map((s) {
+          final mapped = merged.map((s) {
             if (inactiveIds.contains(s.id)) {
               return s.copyWith(isActive: false);
             }
             return s;
           }).toList();
+
+          // Lọc nghiêm ngặt: Chỉ giữ lại Cò nằm 100% trong ranh giới đa giác
+          _localSpawns = _filterOnlySpawnsInsideBoundary(mapped);
 
           final active = _localSpawns.where((s) => s.isActive).toList();
           if (active.length > maxActiveSpawns) {
@@ -289,7 +339,8 @@ class SpawnRepository {
       }
     }
 
-    final fallback = _localSpawns.where((s) => s.isActive).toList();
+    final inBoundary = _filterOnlySpawnsInsideBoundary(_localSpawns);
+    final fallback = inBoundary.where((s) => s.isActive).toList();
     if (fallback.length > maxActiveSpawns) {
       return fallback.take(maxActiveSpawns).toList();
     }
@@ -463,11 +514,12 @@ class SpawnRepository {
       const LatLng(16.074620, 108.222720), // Sân trường & Khu tự học
     ];
 
+    final qtPolygon = CampusBoundaryRepository().getPolygon('quang_trung');
     final quangTrungSpawns = _buildCampusSpawns(
       prefix: 'sp-qt',
       center: AppConfig.campusQuangTrung,
       maxRadiusMeters: 55.0,
-      polygon: AppConfig.campusQuangTrungPolygon,
+      polygon: qtPolygon,
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -491,11 +543,12 @@ class SpawnRepository {
       const LatLng(16.04930, 108.16065), // Cổng chính đường Hoàng Minh Thảo
     ];
 
+    final hmtPolygon = CampusBoundaryRepository().getPolygon('120_hoang_minh_thao');
     final hoangMinhThaoSpawns = _buildCampusSpawns(
       prefix: 'sp-hmt',
       center: AppConfig.campusHoangMinhThao,
       maxRadiusMeters: 140.0,
-      polygon: AppConfig.campusHoangMinhThaoPolygon,
+      polygon: hmtPolygon,
       expireTime: expireTime,
       coCommon: coTanSinhVien,
       coRare: coDiemDanhHo,
@@ -530,17 +583,22 @@ class SpawnRepository {
 
     final points = <LatLng>[];
 
-    // 1. Điểm xuất hiện gần tâm trường
-    points.add(LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter)); // ~1.2m
-    points.add(LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter)); // ~3.8m
+    // 1. Điểm xuất hiện gần tâm trường (phải nằm trong đa giác ranh giới)
+    final p1 = LatLng(center.latitude + 0.9 * latPerMeter, center.longitude + 0.8 * lngPerMeter);
+    final p2 = LatLng(center.latitude - 2.5 * latPerMeter, center.longitude + 2.8 * lngPerMeter);
+    if (polygon == null || GeoUtils.isPointInPolygon(p1, polygon)) points.add(p1);
+    if (polygon == null || GeoUtils.isPointInPolygon(p2, polygon)) points.add(p2);
 
-    // 2. Điểm xuất hiện tại các tòa nhà & địa danh chính của trường
+    // 2. Điểm xuất hiện tại các tòa nhà & địa danh chính của trường (phải nằm trong đa giác ranh giới)
     for (int i = 0; i < landmarks.length; i++) {
       final lm = landmarks[i];
       final offsetAngle = (i * 45.0) * (math.pi / 180.0);
       final dLat = 1.5 * math.cos(offsetAngle) * latPerMeter;
       final dLng = 1.5 * math.sin(offsetAngle) * lngPerMeter;
-      points.add(LatLng(lm.latitude + dLat, lm.longitude + dLng));
+      final pt = LatLng(lm.latitude + dLat, lm.longitude + dLng);
+      if (polygon == null || GeoUtils.isPointInPolygon(pt, polygon)) {
+        points.add(pt);
+      }
     }
 
     // 3. Phân bổ các điểm Cò còn lại phủ đều bên trong đường viền khuôn viên trường
