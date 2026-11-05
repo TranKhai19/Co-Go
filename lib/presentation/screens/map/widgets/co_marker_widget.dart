@@ -7,11 +7,13 @@ import '../../../../data/models/co_type.dart';
 class CoMarkerWidget extends StatefulWidget {
   final ActiveSpawn spawn;
   final VoidCallback onTap;
+  final bool isGodMode;
 
   const CoMarkerWidget({
     super.key,
     required this.spawn,
     required this.onTap,
+    this.isGodMode = false,
   });
 
   @override
@@ -84,21 +86,23 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
 
               // Main Marker Icon
               Container(
-                width: 38,
-                height: 38,
+                width: widget.spawn.isEventBoss ? 44 : 38,
+                height: widget.spawn.isEventBoss ? 44 : 38,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white,
                   border: Border.all(
-                    color: isNearby ? rarityColor : Colors.white,
-                    width: isNearby ? 2.5 : 2,
+                    color: widget.spawn.isEventBoss
+                        ? Colors.amber.shade700
+                        : (isNearby || widget.isGodMode ? rarityColor : Colors.white),
+                    width: widget.spawn.isEventBoss ? 3 : (isNearby ? 2.5 : 2),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: isNearby
-                          ? rarityColor.withOpacity(0.5)
-                          : Colors.black26,
-                      blurRadius: isNearby ? 8 : 5,
+                      color: widget.spawn.isEventBoss
+                          ? Colors.amber.withOpacity(0.8)
+                          : (isNearby ? rarityColor.withOpacity(0.5) : Colors.black26),
+                      blurRadius: widget.spawn.isEventBoss ? 12 : (isNearby ? 8 : 5),
                       offset: const Offset(0, 2),
                     ),
                   ],
@@ -118,28 +122,51 @@ class _CoMarkerWidgetState extends State<CoMarkerWidget>
                   ),
                 ),
               ),
+
+              // Huy hiệu Vương miện cho Cò Boss Sự Kiện
+              if (widget.spawn.isEventBoss)
+                Positioned(
+                  top: -6,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.amber,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 4)],
+                    ),
+                    child: const Icon(Icons.military_tech_rounded, size: 14, color: Colors.white),
+                  ),
+                ),
             ],
           ),
 
           const SizedBox(height: 2),
 
-          // Badge: either "BẮT NGAY" or distance
+          // Badge: either "BOSS", "BẮT NGAY", rarity, or distance
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: isNearby ? GameColors.primary : Colors.white,
+              color: widget.spawn.isEventBoss
+                  ? Colors.amber.shade900
+                  : (isNearby ? GameColors.primary : (widget.isGodMode ? rarityColor : Colors.white)),
               borderRadius: BorderRadius.circular(10),
               boxShadow: const [
                 BoxShadow(color: Colors.black12, blurRadius: 4),
               ],
             ),
             child: Text(
-              isNearby ? 'BẮT NGAY!' : distanceText,
+              widget.spawn.isEventBoss
+                  ? '👑 BOSS'
+                  : (isNearby
+                      ? 'BẮT NGAY!'
+                      : (widget.isGodMode
+                          ? (spawn.coType?.rarity == 'boss' ? 'SỬ THI' : (distanceText.isNotEmpty ? distanceText : 'CÒ DTU'))
+                          : distanceText)),
               style: TextStyle(
-                color: isNearby ? Colors.white : GameColors.text,
+                color: (isNearby || widget.spawn.isEventBoss || widget.isGodMode) ? Colors.white : GameColors.text,
                 fontSize: 9,
-                fontWeight: isNearby ? FontWeight.w900 : FontWeight.w500,
-                letterSpacing: isNearby ? 0.4 : 0,
+                fontWeight: (isNearby || widget.spawn.isEventBoss || widget.isGodMode) ? FontWeight.w900 : FontWeight.w500,
+                letterSpacing: (isNearby || widget.spawn.isEventBoss) ? 0.4 : 0,
               ),
             ),
           ),

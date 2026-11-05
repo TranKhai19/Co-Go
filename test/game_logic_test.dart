@@ -10,6 +10,7 @@ import 'package:co_dtu/data/models/reward.dart';
 import 'package:co_dtu/data/repositories/catch_repository.dart';
 import 'package:co_dtu/data/repositories/spawn_repository.dart';
 import 'package:co_dtu/logic/catch/co_behavior.dart';
+import 'package:co_dtu/logic/providers/happy_hour_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -203,7 +204,8 @@ void main() {
   });
 
   group('Spawn Distribution Ratio', () {
-    test('Verify overall spawn percentages: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+    test('Verify overall spawn percentages: 55% Common, 28% Rare, 14% Very Rare, 3% Boss during Happy Hour', () async {
+      HappyHourManager.isCurrentHappyHour = true;
       final repo = SpawnRepository();
       final spawns = await repo.fetchActiveSpawns();
 
@@ -223,6 +225,29 @@ void main() {
       expect(blueCount / spawns.length, closeTo(0.28, 0.001));
       expect(purpleCount / spawns.length, closeTo(0.14, 0.001));
       expect(redCount / spawns.length, closeTo(0.03, 0.001));
+    });
+
+    test('Verify Happy Hour rule: Outside Happy Hour, Epic Stork co_thi_ho does not spawn naturally', () async {
+      HappyHourManager.isCurrentHappyHour = false;
+      final repo = SpawnRepository();
+      final spawns = await repo.fetchActiveSpawns();
+
+      // Ngoài giờ vàng, toàn bộ Cò Sử Thi (co_thi_ho) tự nhiên được chuyển thành Cò Rất Hiếm (co_chay_diem)
+      final bossSpawns = spawns.where((s) => (s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim') && !s.isEventBoss);
+      expect(bossSpawns.length, equals(0));
+    });
+
+    test('Verify Drop Event Boss: Admin can drop Boss anytime even outside Happy Hour', () async {
+      HappyHourManager.isCurrentHappyHour = false;
+      final repo = SpawnRepository();
+      final bosses = await repo.dropEventBoss(
+        campusId: 'quang_trung',
+        count: 1,
+        customTitle: 'Boss Test',
+      );
+      expect(bosses.length, equals(1));
+      expect(bosses.first.isEventBoss, isTrue);
+      expect(bosses.first.coTypeId, equals('co_thi_ho'));
     });
 
     test('Verify 03 & K7/25 Quang Trung campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {

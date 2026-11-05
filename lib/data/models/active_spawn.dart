@@ -11,6 +11,7 @@ class ActiveSpawn {
   final DateTime expiresAt;
   final CoType? coType;
   final double? distanceToUser;
+  final Map<String, dynamic>? metadata;
 
   const ActiveSpawn({
     required this.id,
@@ -21,9 +22,16 @@ class ActiveSpawn {
     required this.expiresAt,
     this.coType,
     this.distanceToUser,
+    this.metadata,
   });
 
   LatLng get coordinates => LatLng(lat, lng);
+
+  /// Cò sự kiện đặc biệt thả bởi Admin
+  bool get isEventBoss =>
+      metadata?['is_event_boss'] == true ||
+      id.contains('boss-event') ||
+      metadata?['event_name'] != null;
 
   /// Cò chỉ xuất hiện khi nằm trong bán kính 5m xung quanh người dùng
   bool get isVisible =>
@@ -45,6 +53,7 @@ class ActiveSpawn {
     DateTime? expiresAt,
     CoType? coType,
     double? distanceToUser,
+    Map<String, dynamic>? metadata,
   }) {
     return ActiveSpawn(
       id: id ?? this.id,
@@ -55,6 +64,7 @@ class ActiveSpawn {
       expiresAt: expiresAt ?? this.expiresAt,
       coType: coType ?? this.coType,
       distanceToUser: distanceToUser ?? this.distanceToUser,
+      metadata: metadata ?? this.metadata,
     );
   }
 
@@ -101,6 +111,9 @@ class ActiveSpawn {
               DateTime.now().add(const Duration(hours: 2))
           : DateTime.now().add(const Duration(hours: 2)),
       coType: parsedCoType,
+      metadata: json['metadata'] is Map<String, dynamic>
+          ? json['metadata'] as Map<String, dynamic>
+          : null,
     );
   }
 }

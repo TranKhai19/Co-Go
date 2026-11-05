@@ -12,12 +12,17 @@ import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/campus_boundary_provider.dart';
+import '../../../logic/providers/broadcast_provider.dart';
+import '../../../logic/providers/happy_hour_provider.dart';
 import '../../../logic/providers/location_provider.dart';
+import '../../../logic/providers/online_presence_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
 import '../catch/catch_launcher.dart';
 import 'widgets/admin_boundary_drawing_bar.dart';
+import 'widgets/admin_live_ops_sheet.dart';
 import 'widgets/admin_spawn_control_sheet.dart';
+import 'widgets/broadcast_banner_widget.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
 import 'widgets/mock_location_banner.dart';
@@ -36,6 +41,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
   late Animation<double> _radarRadiusAnimation;
   late Animation<double> _radarOpacityAnimation;
   String? _targetedSpawnId;
+  bool _isGodMode = false;
+  bool _isHeatmapVisible = false;
 
   void _viewCampus(DtuCampus campus) {
     if (!mounted) return;
@@ -67,8 +74,259 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   void _onCoMarkerTapped(ActiveSpawn spawn) {
+    final isAdmin = ref.read(authProvider).profile.isAdmin;
+    // Trong God Mode, nếu Cò ở xa hơn 5m thì hiển thị bảng điều khiển Cò của Admin
+    if (isAdmin && _isGodMode && !spawn.isVisible) {
+      _showAdminSpawnDetailSheet(spawn);
+      return;
+    }
     // Anti-cheat, geofence & radar checks live in catch_launcher.dart
     tryOpenCatch(context, ref, spawn);
+  }
+
+  void _showAdminLiveOps(BuildContext context) {
+    final locationState = ref.read(locationProvider);
+    final activeCampus = locationState.currentCampus ?? AppConfig.campuses[1];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => AdminLiveOpsSheet(
+        activeCampusId: activeCampus.id,
+        isGodMode: _isGodMode,
+        isHeatmapVisible: _isHeatmapVisible,
+        onToggleGodMode: (val) {
+          setState(() => _isGodMode = val);
+        },
+        onToggleHeatmap: (val) {
+          setState(() => _isHeatmapVisible = val);
+        },
+      ),
+    );
+  }
+
+  void _showAdminSpawnDetailSheet(ActiveSpawn spawn) {
+    final rarityColor = GameColors.getRarityColor(spawn.coType?.rarity);
+    final dist = spawn.distanceToUser != null
+        ? GeoUtils.formatDistance(spawn.distanceToUser!)
+        : 'Ngoài phạm vi 5m';
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: rarityColor.withOpacity(0.15),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: rarityColor, width: 2),
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          spawn.coType?.spriteAsset ?? CoType.spriteAssetFor(spawn.coTypeId),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Icon(Icons.pets, color: rarityColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                spawn.coType?.name ?? 'Cò DTU',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                              if (spawn.isEventBoss) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.shade800,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text('BOSS SỰ KIỆN', style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ],
+                          ),
+                          Text(
+                            'Độ hiếm: ${spawn.coType?.rarityVi ?? spawn.coTypeId} • Cách Admin: $dist',
+                            style: const TextStyle(fontSize: 12, color: GameColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: GameColors.cardMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.pin_drop_rounded, size: 16, color: GameColors.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Tọa độ: ${spawn.lat.toStringAsFixed(6)}, ${spawn.lng.toStringAsFixed(6)}',
+                        style: const TextStyle(fontSize: 11.5, fontFamily: 'monospace'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
+                        label: const Text('Thu hồi Cò', style: TextStyle(color: Colors.red, fontSize: 12)),
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await ref.read(spawnProvider.notifier).adminDeleteSpawn(spawn.id);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Đã thu hồi Cò thành công!')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.indigo,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.near_me_rounded, size: 18),
+                        label: const Text('Dịch chuyển tới đây', style: TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          ref.read(locationProvider.notifier).adminSimulateLocation(LatLng(spawn.lat, spawn.lng));
+                          _mapController.move(LatLng(spawn.lat, spawn.lng), 19.0);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showGodModeMapTapMenu(LatLng point) {
+    final locationState = ref.read(locationProvider);
+    final activeCampus = locationState.currentCampus ?? AppConfig.campuses[1];
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: GameColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Thao tác Tọa độ (Radar Toàn Cảnh)',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  'Điểm chọn: ${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}',
+                  style: const TextStyle(fontSize: 12, color: GameColors.textMuted),
+                ),
+                const SizedBox(height: 14),
+                ListTile(
+                  leading: const Icon(Icons.military_tech_rounded, color: Colors.amber),
+                  title: const Text('Thả Cò Boss Sử Thi tại điểm này', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Kích hoạt Cò Thi Hộ (Vàng Kim) ngay lập tức', style: TextStyle(fontSize: 11.5)),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final dropped = await ref.read(spawnProvider.notifier).dropEventBoss(
+                          campusId: activeCampus.id,
+                          targetLocation: point,
+                          count: 1,
+                          customTitle: 'Cò Boss Sử Thi',
+                        );
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: Colors.amber.shade900,
+                          content: Text('Đã thả 1 Cò Boss tại tọa độ đã chọn!'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.near_me_rounded, color: Colors.indigo),
+                  title: const Text('Dịch chuyển vị trí Admin tới đây', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Mô phỏng vị trí GPS ngay tại điểm vừa chạm', style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(locationProvider.notifier).adminSimulateLocation(point);
+                    _mapController.move(point, 18.5);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _showAdminToolbox(BuildContext context) {
@@ -128,6 +386,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ],
                 ),
                 const SizedBox(height: 14),
+
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.indigo.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.dashboard_customize_rounded, color: Colors.indigo),
+                  ),
+                  title: const Text('Trung Tâm Vận Hành Realtime (LiveOps)', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Giám sát CCU, điều khiển Giờ Vàng, thả Boss và phát thông báo', style: TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showAdminLiveOps(context);
+                  },
+                ),
+                const Divider(height: 1),
 
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -549,6 +827,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final spawnState = ref.watch(spawnProvider);
     final boundaryState = ref.watch(boundaryProvider);
     final authProfile = ref.watch(authProvider).profile;
+    final presence = ref.watch(onlinePresenceProvider);
+    final happyHour = ref.watch(happyHourProvider);
     final isAdmin = authProfile.isAdmin;
     final userPos = locationState.currentPosition;
     final hasFixOrAdmin = locationState.hasRealGpsFix || isAdmin;
@@ -593,6 +873,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
           _mapController.move(next.currentPosition, _mapController.camera.zoom);
         }
       }
+      if (next.hasRealGpsFix || isAdmin) {
+        ref.read(onlinePresenceProvider.notifier).updateLocation(
+          next.currentPosition.latitude,
+          next.currentPosition.longitude,
+          next.currentCampus?.id ?? (next.currentPosition.latitude > 16.07 ? 'quang_trung' : '120_hoang_minh_thao'),
+        );
+      }
     });
 
     return Scaffold(
@@ -609,6 +896,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
               onTap: (tapPosition, point) {
                 if (ref.read(boundaryProvider).isDrawingMode) {
                   ref.read(boundaryProvider.notifier).addPoint(point);
+                } else if (isAdmin && _isGodMode) {
+                  _showGodModeMapTapMenu(point);
                 }
               },
             ),
@@ -645,6 +934,41 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   );
                 }).toList(),
               ),
+
+              // 2.1 Player Heatmap Layer (Bản đồ nhiệt Người chơi online cho Admin)
+              if (isAdmin && _isHeatmapVisible)
+                CircleLayer(
+                  circles: presence.onlinePlayers
+                      .where((p) => isCurrentCampusQt ? p.lat > 16.07 : p.lat < 16.07)
+                      .expand((p) => [
+                            // Vòng nhiệt tản ngoài cùng (35m)
+                            CircleMarker(
+                              point: LatLng(p.lat, p.lng),
+                              radius: 35.0,
+                              useRadiusInMeter: true,
+                              color: Colors.amber.withOpacity(0.12),
+                              borderStrokeWidth: 0,
+                            ),
+                            // Vòng nhiệt trung gian (20m)
+                            CircleMarker(
+                              point: LatLng(p.lat, p.lng),
+                              radius: 20.0,
+                              useRadiusInMeter: true,
+                              color: Colors.orange.withOpacity(0.25),
+                              borderStrokeWidth: 0,
+                            ),
+                            // Vòng tâm nhiệt tập trung (8m)
+                            CircleMarker(
+                              point: LatLng(p.lat, p.lng),
+                              radius: 8.0,
+                              useRadiusInMeter: true,
+                              color: Colors.redAccent.withOpacity(0.45),
+                              borderColor: Colors.red.withOpacity(0.7),
+                              borderStrokeWidth: 1.2,
+                            ),
+                          ])
+                      .toList(),
+                ),
 
               // 3. Dynamic Animated Radar Pulse Circles around User (Chỉ hiển thị khi có GPS thực tế)
               if (locationState.hasRealGpsFix)
@@ -717,9 +1041,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
                   // Cò Active Spawns Markers của cơ sở hiện tại:
                   // Sinh viên: Chỉ hiển thị khi trong bán kính 5m (isVisible)
-                  // Admin: Hiển thị các Cò trong cơ sở đó để giám sát phân bổ
+                  // Admin: Xem 100% Cò khi bật God Mode, hoặc chỉ xem 5m khi tắt God Mode
                   ...campusSpawns
-                      .where((spawn) => isAdmin ? spawn.isActive : spawn.isVisible)
+                      .where((spawn) => (isAdmin && _isGodMode) ? spawn.isActive : spawn.isVisible)
                       .map((spawn) {
                         return Marker(
                           point: spawn.coordinates,
@@ -727,6 +1051,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           height: 76,
                           child: CoMarkerWidget(
                             spawn: spawn,
+                            isGodMode: isAdmin && _isGodMode,
                             onTap: () => _onCoMarkerTapped(spawn),
                           ),
                         );
@@ -779,6 +1104,163 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     locationState.currentCampus,
                     !isAdmin && locationState.isOutOfCampus,
                   ),
+
+                  // Thông báo Khẩn cấp Toàn trường (Broadcast In-Game Banner)
+                  const BroadcastBannerWidget(),
+
+                  // Chỉ báo Giờ Vàng (Rush Hour / Happy Hour)
+                  if (happyHour.isHappyHour)
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFB78103), Color(0xFFF59E0B), Color(0xFFD97706)],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(color: Colors.amber.withOpacity(0.35), blurRadius: 6, offset: const Offset(0, 2)),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.bolt_rounded, color: Colors.white, size: 19),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '⚡ GIỜ VÀNG SĂN CÒ SỬ THI (${happyHour.timeRemainingText})',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11.5,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.black26,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'TỶ LỆ CAO',
+                              style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Thanh Điều khiển Nhanh cho Admin (God Mode / Heatmap / LiveOps)
+                  if (isAdmin)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                      child: Row(
+                        children: [
+                          // Toggle God Mode (Radar Toàn Cảnh)
+                          InkWell(
+                            onTap: () => setState(() => _isGodMode = !_isGodMode),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _isGodMode ? Colors.purple.shade700 : Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: GameColors.softShadow(0.08),
+                                border: Border.all(
+                                  color: _isGodMode ? Colors.purple.shade700 : Colors.grey.shade300,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isGodMode ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                                    size: 13,
+                                    color: _isGodMode ? Colors.white : Colors.grey.shade700,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _isGodMode ? 'Radar: Toàn cảnh' : 'Radar: 5m',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: _isGodMode ? Colors.white : Colors.grey.shade800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          // Toggle Heatmap (Bản đồ nhiệt Người chơi)
+                          InkWell(
+                            onTap: () => setState(() => _isHeatmapVisible = !_isHeatmapVisible),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _isHeatmapVisible ? Colors.orange.shade800 : Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: GameColors.softShadow(0.08),
+                                border: Border.all(
+                                  color: _isHeatmapVisible ? Colors.orange.shade800 : Colors.grey.shade300,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isHeatmapVisible ? Icons.local_fire_department_rounded : Icons.whatshot_outlined,
+                                    size: 13,
+                                    color: _isHeatmapVisible ? Colors.white : Colors.grey.shade700,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _isHeatmapVisible ? 'Nhiệt: Bật' : 'Nhiệt: Tắt',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: _isHeatmapVisible ? Colors.white : Colors.grey.shade800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          // LiveOps Hub Pill
+                          InkWell(
+                            onTap: () => _showAdminLiveOps(context),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.indigo.shade700,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: GameColors.softShadow(0.08),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.dashboard_customize_rounded, size: 13, color: Colors.white),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'LiveOps (${presence.count})',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // La bàn dẫn đường & Điều hướng phương vị 360° (Navigation Direction HUD)
                   if (hasFixOrAdmin &&
@@ -922,6 +1404,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     children: [
                       // Nút công cụ Quản Trị Viên (Admin)
                       if (isAdmin) ...[
+                        CircleIconButton(
+                          icon: Icons.dashboard_customize_rounded,
+                          color: Colors.indigo,
+                          tooltip: 'Trung tâm Vận hành LiveOps',
+                          onTap: () => _showAdminLiveOps(context),
+                        ),
+                        const SizedBox(height: 10),
                         CircleIconButton(
                           icon: Icons.admin_panel_settings_rounded,
                           color: Colors.amber.shade800,

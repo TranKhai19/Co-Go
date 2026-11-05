@@ -207,6 +207,42 @@ class SpawnNotifier extends StateNotifier<SpawnState> {
     return count;
   }
 
+  /// Kích hoạt Cò Boss Đặc Biệt (Drop Event Spawn) cho Admin
+  Future<List<ActiveSpawn>> dropEventBoss({
+    required String campusId,
+    LatLng? targetLocation,
+    int count = 1,
+    String? customTitle,
+  }) async {
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final bosses = await _repository.dropEventBoss(
+        campusId: campusId,
+        targetLocation: targetLocation,
+        count: count,
+        customTitle: customTitle,
+      );
+      await loadSpawns();
+      return bosses;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return [];
+    }
+  }
+
+  /// Xóa / Thu hồi 1 Cò chỉ định (Admin)
+  Future<void> adminDeleteSpawn(String spawnId) async {
+    await _repository.adminDeleteSpawn(spawnId);
+    state = state.copyWith(
+      spawns: state.spawns.where((s) => s.id != spawnId).toList(),
+    );
+  }
+
+  /// Lấy thống kê bắt Cò Realtime hôm nay (Analytics)
+  Future<Map<String, dynamic>> getLiveCatchAnalytics() async {
+    return _repository.getLiveCatchAnalytics();
+  }
+
   /// Get spawn frequency & rarity distribution stats for a campus
   SpawnFrequencyStats getSpawnStats([String? campusId]) {
     return _repository.getSpawnFrequencyStats(campusId);

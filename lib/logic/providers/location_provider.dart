@@ -374,6 +374,23 @@ class LocationNotifier extends StateNotifier<LocationState>
     );
   }
 
+  /// Mô phỏng vị trí GPS tại tọa độ tùy chọn (Admin Test / Teleport)
+  void adminSimulateLocation(LatLng position) {
+    final campus = GeoUtils.getNearestCampus(position);
+    final isInside = GeoUtils.isWithinDTUCampus(position);
+    state = state.copyWith(
+      currentPosition: position,
+      currentCampus: campus,
+      hasRealGpsFix: true,
+      isMockLocation: false,
+      isOutOfCampus: !isInside,
+      distanceToCampusCenter: GeoUtils.distanceMeters(position, campus.center),
+      isLoading: false,
+      isSimulatedByAdmin: true,
+      errorMessage: null,
+    );
+  }
+
   bool _isPaused = false;
   bool get isTrackingPaused => _isPaused;
 

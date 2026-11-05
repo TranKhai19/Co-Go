@@ -30,6 +30,20 @@ class CoType {
   /// Bundled 3D sprite for this Cò (see assets/images/co/).
   String get spriteAsset => spriteAssetFor(id, rarity);
 
+  /// Tên độ hiếm hiển thị tiếng Việt
+  String get rarityVi {
+    switch (rarity) {
+      case 'boss':
+        return 'Sử thi / Boss';
+      case 'very_rare':
+        return 'Rất hiếm';
+      case 'rare':
+        return 'Hiếm';
+      default:
+        return 'Phổ thông';
+    }
+  }
+
   /// Whether the source artwork faces right (used to flip the sprite toward its velocity).
   bool get spriteFacesRight => id == 'co_tan_sinh_vien' || id == 'co_trang';
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/supabase_client.dart';
 import '../../core/utils/geo_utils.dart';
+import '../../logic/providers/happy_hour_provider.dart';
 import '../models/active_spawn.dart';
 import '../models/co_type.dart';
 import 'campus_boundary_repository.dart';
@@ -201,13 +203,15 @@ class SpawnRepository {
       // Tuyệt đối không cho phép Cò lọt ra ngoài ranh giới
       if (GeoUtils.isPointInPolygon(candidate, polygon)) {
         final randTypeVal = random.nextDouble();
-        CoType type = coTypes[0]; // 55%
+        final isHappyHour = HappyHourManager.isCurrentHappyHour;
+        CoType type = coTypes[0]; // 55% Phổ thông
         if (randTypeVal > 0.97) {
-          type = coTypes[3]; // 3% boss
+          // Chỉ xuất hiện Cò Sử Thi (co_thi_ho) trong Giờ Vàng (12-13h & 16-17h hoặc Admin bật)
+          type = isHappyHour ? coTypes[3] : coTypes[2];
         } else if (randTypeVal > 0.83) {
-          type = coTypes[2]; // 14%
+          type = coTypes[2]; // 14% Rất hiếm
         } else if (randTypeVal > 0.55) {
-          type = coTypes[1]; // 28%
+          type = coTypes[1]; // 28% Hiếm
         }
 
         final spawnId = '$prefix-${now.millisecondsSinceEpoch % 100000}-${newSpawns.length + 1}';
@@ -258,6 +262,27 @@ class SpawnRepository {
       }
     }
     _localSpawns.addAll(newSpawns);
+  }
+
+  /// Quy định Giờ Vàng (Rush Hour / Happy Hour):
+  /// Cò Sử Thi (co_thi_ho) CHỈ xuất hiện vào 12:00 - 13:00 và 16:00 - 17:00 (hoặc khi Admin bật)
+  /// Trừ Cò Boss Sự Kiện (isEventBoss) do Admin chủ động thả
+  List<ActiveSpawn> _applyHappyHourRule(List<ActiveSpawn> spawns) {
+    if (HappyHourManager.isCurrentHappyHour) {
+      return spawns;
+    }
+    final coTypes = CoType.allPokedex();
+    final coChayDiem = coTypes.firstWhere((c) => c.id == 'co_chay_diem');
+
+    return spawns.map((s) {
+      if ((s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim') && !s.isEventBoss) {
+        return s.copyWith(
+          coTypeId: 'co_chay_diem',
+          coType: coChayDiem,
+        );
+      }
+      return s;
+    }).toList();
   }
 
   /// Lọc nghiêm ngặt: Chỉ giữ lại Cò nằm 100% bên trong đa giác ranh giới của cơ sở
@@ -325,8 +350,8 @@ class SpawnRepository {
             return s;
           }).toList();
 
-          // Lọc nghiêm ngặt: Chỉ giữ lại Cò nằm 100% trong ranh giới đa giác
-          _localSpawns = _filterOnlySpawnsInsideBoundary(mapped);
+          // Lọc nghiêm ngặt: Chỉ giữ lại Cò nằm 100% trong ranh giới đa giác & tuân thủ Giờ Vàng
+          _localSpawns = _applyHappyHourRule(_filterOnlySpawnsInsideBoundary(mapped));
 
           final active = _localSpawns.where((s) => s.isActive).toList();
           if (active.length > maxActiveSpawns) {
@@ -339,7 +364,7 @@ class SpawnRepository {
       }
     }
 
-    final inBoundary = _filterOnlySpawnsInsideBoundary(_localSpawns);
+    final inBoundary = _applyHappyHourRule(_filterOnlySpawnsInsideBoundary(_localSpawns));
     final fallback = inBoundary.where((s) => s.isActive).toList();
     if (fallback.length > maxActiveSpawns) {
       return fallback.take(maxActiveSpawns).toList();
@@ -676,5 +701,188 @@ class SpawnRepository {
     }
 
     return spawns;
+  }
+
+  /// Kích hoạt Cò Boss Đặc Biệt (Drop Event Spawn) vào buổi tối hoặc sự kiện do Admin điều khiển
+  Future<List<ActiveSpawn>> dropEventBoss({
+    required String campusId,
+    LatLng? targetLocation,
+    int count = 1,
+    String? customTitle,
+  }) async {
+    final boundaryRepo = CampusBoundaryRepository();
+    final dynamicPolygon = boundaryRepo.getPolygon(campusId);
+    final campus = AppConfig.campuses.firstWhere(
+      (c) => c.id == campusId,
+      orElse: () => AppConfig.campuses.first,
+    );
+    final polygon = (dynamicPolygon.length >= 3) ? dynamicPolygon : campus.polygon;
+    final random = math.Random();
+    final client = SupabaseService.client;
+    final now = DateTime.now();
+    final expire = now.add(const Duration(hours: 3));
+
+    final bossType = CoType.allPokedex().firstWhere(
+      (c) => c.id == 'co_thi_ho',
+      orElse: () => const CoType(
+        id: 'co_thi_ho',
+        name: 'Cò Thi Hộ (Sử Thi)',
+        titleVi: 'Cò Vàng Kim - Trùm Sử Thi "Quyết Thi"',
+        description: 'Áo cử nhân, Casio 580. Cực kỳ hiếm!',
+        rarity: 'boss',
+        baseCatchRate: 0.20,
+        moveSpeed: 6.0,
+        fleeRate: 0.45,
+        exp: 200,
+      ),
+    );
+
+    final eventSpawns = <ActiveSpawn>[];
+    final countToDrop = count.clamp(1, 2);
+
+    for (int i = 0; i < countToDrop; i++) {
+      LatLng spawnPt;
+      if (targetLocation != null && i == 0 && GeoUtils.isPointInPolygon(targetLocation, polygon)) {
+        spawnPt = targetLocation;
+      } else {
+        double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+        for (final pt in polygon) {
+          if (pt.latitude < minLat) minLat = pt.latitude;
+          if (pt.latitude > maxLat) maxLat = pt.latitude;
+          if (pt.longitude < minLng) minLng = pt.longitude;
+          if (pt.longitude > maxLng) maxLng = pt.longitude;
+        }
+        LatLng candidate = campus.center;
+        for (int att = 0; att < 40; att++) {
+          final lat = minLat + random.nextDouble() * (maxLat - minLat);
+          final lng = minLng + random.nextDouble() * (maxLng - minLng);
+          if (GeoUtils.isPointInPolygon(LatLng(lat, lng), polygon)) {
+            candidate = LatLng(lat, lng);
+            break;
+          }
+        }
+        spawnPt = candidate;
+      }
+
+      final spawnId = 'boss-event-${campusId}-${now.millisecondsSinceEpoch}-${i + 1}';
+      final spawn = ActiveSpawn(
+        id: spawnId,
+        coTypeId: 'co_thi_ho',
+        lat: spawnPt.latitude,
+        lng: spawnPt.longitude,
+        isActive: true,
+        expiresAt: expire,
+        coType: bossType,
+        metadata: {
+          'is_event_boss': true,
+          'event_name': customTitle ?? 'Cò Trùm Sử Thi (Event Buổi Tối)',
+          'dropped_at': now.toIso8601String(),
+        },
+      );
+      eventSpawns.add(spawn);
+
+      if (client != null) {
+        try {
+          await client.from('active_spawns').insert({
+            'co_type_id': 'co_thi_ho',
+            'geom': 'SRID=4326;POINT(${spawnPt.longitude} ${spawnPt.latitude})',
+            'is_active': true,
+            'expires_at': expire.toIso8601String(),
+            'metadata': spawn.metadata,
+          });
+        } catch (e) {
+          debugPrint('[SpawnRepository] Insert event boss error: $e');
+        }
+      }
+    }
+
+    _localSpawns.insertAll(0, eventSpawns);
+    return eventSpawns;
+  }
+
+  /// Xóa / Thu hồi 1 Cò chỉ định (Admin)
+  Future<void> adminDeleteSpawn(String spawnId) async {
+    _localSpawns.removeWhere((s) => s.id == spawnId);
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        await client.from('active_spawns').update({'is_active': false}).eq('id', spawnId);
+      } catch (e) {
+        debugPrint('[SpawnRepository] Delete spawn error: $e');
+      }
+    }
+  }
+
+  /// Thống kê Trực quan Realtime (Catch Analytics Hôm Nay)
+  Future<Map<String, dynamic>> getLiveCatchAnalytics() async {
+    int totalToday = 0;
+    int commonToday = 0;
+    int rareToday = 0;
+    int veryRareToday = 0;
+    int bossToday = 0;
+
+    final client = SupabaseService.client;
+    if (client != null) {
+      try {
+        final now = DateTime.now();
+        final startOfDay = DateTime(now.year, now.month, now.day).toIso8601String();
+        final response = await client
+            .from('user_catches')
+            .select('co_type_id, caught_at')
+            .gte('caught_at', startOfDay);
+
+        final list = response as List;
+        totalToday = list.length;
+        for (final row in list) {
+          final type = row['co_type_id'] as String?;
+          if (type == 'co_thi_ho' || type == 'co_vang_kim') {
+            bossToday++;
+          } else if (type == 'co_chay_diem' || type == 'co_hong') {
+            veryRareToday++;
+          } else if (type == 'co_diem_danh_ho' || type == 'co_xam') {
+            rareToday++;
+          } else {
+            commonToday++;
+          }
+        }
+      } catch (e) {
+        debugPrint('[SpawnRepository] Get catch analytics from Supabase failed: $e');
+      }
+    }
+
+    // Nếu không có kết nối DB, đọc từ SharedPreferences lịch sử người dùng
+    if (totalToday == 0) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final keys = prefs.getKeys().where((k) => k.startsWith('user_catch_history_'));
+        for (final k in keys) {
+          final list = prefs.getStringList(k) ?? [];
+          for (final item in list) {
+            try {
+              final parsed = jsonDecode(item) as Map<String, dynamic>;
+              final type = parsed['co_type_id'] as String?;
+              totalToday++;
+              if (type == 'co_thi_ho' || type == 'co_vang_kim') {
+                bossToday++;
+              } else if (type == 'co_chay_diem' || type == 'co_hong') {
+                veryRareToday++;
+              } else if (type == 'co_diem_danh_ho' || type == 'co_xam') {
+                rareToday++;
+              } else {
+                commonToday++;
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
+    return {
+      'total_today': totalToday,
+      'common_today': commonToday,
+      'rare_today': rareToday,
+      'very_rare_today': veryRareToday,
+      'boss_today': bossToday,
+    };
   }
 }
