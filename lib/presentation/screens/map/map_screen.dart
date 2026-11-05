@@ -65,6 +65,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _radarOpacityAnimation = Tween<double>(begin: 0.7, end: 0.0).animate(
       CurvedAnimation(parent: _radarPulseController, curve: Curves.easeOutQuad),
     );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(locationProvider.notifier).resumeLocation();
+      }
+    });
   }
 
   @override
@@ -1336,7 +1342,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           child: Text(
                             locationState.errorMessage ??
                                 (locationState.isLoading
-                                    ? 'Đang xác định GPS thực tế... Vui lòng bấm "Cho phép" khi trình duyệt hỏi vị trí.'
+                                    ? (kIsWeb
+                                        ? 'Đang xác định GPS... Vui lòng bấm "Cho phép" khi trình duyệt hỏi vị trí.'
+                                        : 'Đang tìm kiếm tín hiệu GPS... Vui lòng chờ thiết bị khóa tọa độ.')
                                     : 'Chưa nhận được GPS thực tế. Bấm "Thử lại" hoặc kiểm tra quyền vị trí.'),
                             style: const TextStyle(
                               color: Colors.white,

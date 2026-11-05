@@ -221,42 +221,40 @@ class LocationNotifier extends StateNotifier<LocationState>
         }
       }
 
-      // 4. Cấu hình LocationSettings (Dùng accuracy: high để nhận diện cả qua Wi-Fi / Cell tower trong nhà)
-      late LocationSettings locationSettings;
+      // 4. Cấu hình LocationSettings cho Stream liên tục
+      // TUYỆT ĐỐI KHÔNG ĐẶT timeLimit trên getPositionStream vì khi timeLimit kích hoạt,
+      // Dart stream sẽ ném TimeoutException và ĐÓNG VĨNH VIỄN stream định vị!
+      late final LocationSettings streamSettings;
       if (kIsWeb) {
-        locationSettings = const LocationSettings(
+        streamSettings = const LocationSettings(
           accuracy: LocationAccuracy.medium,
-          distanceFilter: 0,
-          timeLimit: Duration(seconds: 8),
+          distanceFilter: 1,
         );
       } else if (defaultTargetPlatform == TargetPlatform.android) {
-        locationSettings = AndroidSettings(
+        streamSettings = AndroidSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 0,
+          distanceFilter: 1,
           intervalDuration: const Duration(seconds: 1),
-          timeLimit: const Duration(seconds: 8),
         );
       } else if (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS) {
-        locationSettings = AppleSettings(
-          accuracy: LocationAccuracy.high, // Không dùng .best vì sẽ khóa chặt đợi vệ tinh ngoài trời
-          activityType: ActivityType.other,
-          distanceFilter: 0,
+        streamSettings = AppleSettings(
+          accuracy: LocationAccuracy.high,
+          activityType: ActivityType.fitness,
+          distanceFilter: 1,
           pauseLocationUpdatesAutomatically: false,
-          timeLimit: const Duration(seconds: 8),
         );
       } else {
-        locationSettings = const LocationSettings(
+        streamSettings = const LocationSettings(
           accuracy: LocationAccuracy.high,
-          distanceFilter: 0,
-          timeLimit: Duration(seconds: 8),
+          distanceFilter: 1,
         );
       }
 
-      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ thiết bị
+      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ phần cứng thiết bị
       await _positionSubscription?.cancel();
       _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: locationSettings,
+        locationSettings: streamSettings,
       ).listen(
         (pos) {
           debugPrint('[LocationNotifier] Realtime GPS Stream: ${pos.latitude}, ${pos.longitude}');
@@ -264,35 +262,43 @@ class LocationNotifier extends StateNotifier<LocationState>
         },
         onError: (err) {
           debugPrint('[LocationNotifier] GPS Stream non-fatal error: $err');
+          // Nếu trên Android bị từ chối High do user chỉ cấp Approximate (Coarse), fallback sang medium
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              err.toString().toLowerCase().contains('permission')) {
+            _fallbackToMediumStream();
+          }
         },
         cancelOnError: false,
       );
 
-      // 6. Truy vấn ngay vị trí phần cứng mới nhất (Fresh GPS Fix) với fallback
+      // 6. Truy vấn lấy ngay vị trí hiện tại (Fresh GPS Fix) với thời gian chờ hợp lý (15s)
       try {
         final currentPos = await Geolocator.getCurrentPosition(
-          locationSettings: locationSettings,
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 15),
+          ),
         );
         debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
         _updatePosition(currentPos, isRealFix: true);
       } catch (e) {
-        debugPrint('[LocationNotifier] Primary getCurrentPosition error ($e), trying balanced/low...');
+        debugPrint('[LocationNotifier] High accuracy getCurrentPosition error ($e), trying balanced...');
         if (!state.hasRealGpsFix) {
           try {
             final fastPos = await Geolocator.getCurrentPosition(
               locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.low,
-                timeLimit: Duration(seconds: 5),
+                accuracy: LocationAccuracy.medium,
+                timeLimit: Duration(seconds: 10),
               ),
             );
             debugPrint('[LocationNotifier] Balanced/Low GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
             _updatePosition(fastPos, isRealFix: true);
           } catch (e2) {
-            debugPrint('[LocationNotifier] Low fallback also failed: $e2');
+            debugPrint('[LocationNotifier] Low fallback notice: $e2');
             if (!state.hasRealGpsFix) {
               state = state.copyWith(
                 isLoading: false,
-                errorMessage: 'Chưa khóa được tín hiệu vị trí GPS. Hãy thử di chuyển hoặc bấm "Thử lại".',
+                errorMessage: 'Đang đợi tín hiệu định vị GPS... Vui lòng ra nơi thoáng hoặc bấm "Thử lại".',
               );
             }
           }
@@ -391,6 +397,27 @@ class LocationNotifier extends StateNotifier<LocationState>
     );
   }
 
+  void _fallbackToMediumStream() {
+    try {
+      _positionSubscription?.cancel();
+      _positionSubscription = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          distanceFilter: 1,
+        ),
+      ).listen(
+        (pos) {
+          debugPrint('[LocationNotifier] Fallback Medium GPS Stream: ${pos.latitude}, ${pos.longitude}');
+          _updatePosition(pos, isRealFix: true);
+        },
+        onError: (e) => debugPrint('[LocationNotifier] Fallback stream error: $e'),
+        cancelOnError: false,
+      );
+    } catch (e) {
+      debugPrint('[LocationNotifier] Error creating medium stream: $e');
+    }
+  }
+
   bool _isPaused = false;
   bool get isTrackingPaused => _isPaused;
 
@@ -405,10 +432,12 @@ class LocationNotifier extends StateNotifier<LocationState>
 
   /// Tiếp tục cập nhật vị trí khi quay lại màn hình bản đồ
   void resumeLocation() {
-    if (!_isPaused) return;
     _isPaused = false;
-    debugPrint('[LocationNotifier] GPS stream resumed.');
-    _initLocation();
+    debugPrint('[LocationNotifier] GPS stream resumed/checked.');
+    if (_positionSubscription == null || !state.hasRealGpsFix) {
+      _isInitializing = false;
+      _initLocation();
+    }
   }
 
   @override

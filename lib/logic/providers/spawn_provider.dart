@@ -253,9 +253,10 @@ final spawnProvider = StateNotifierProvider<SpawnNotifier, SpawnState>((ref) {
   final repo = ref.watch(spawnRepositoryProvider);
   final notifier = SpawnNotifier(repo, ref);
 
-  // Automatically recalculate distances whenever user location changes
+  // Automatically recalculate distances whenever user location changes or GPS is fixed
   ref.listen(locationProvider, (previous, next) {
-    if (previous?.currentPosition != next.currentPosition) {
+    if (previous?.currentPosition != next.currentPosition ||
+        previous?.hasRealGpsFix != next.hasRealGpsFix) {
       notifier.updateDistances();
     }
   });
