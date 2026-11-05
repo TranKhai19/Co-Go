@@ -314,31 +314,24 @@ class SpawnRepository {
             .toList();
 
         if (list.isNotEmpty) {
-          // Check if Supabase contains spawns for both campuses
-          // 03 Quang Trung is ~16.07462, 120 Hoang Minh Thao is ~16.04929
-          final hasQuangTrung = list.any((s) => s.lat > 16.07);
-          final hasHoangMinhThao = list.any((s) => s.lat < 16.07);
+          final supabaseQt = list.where((s) => s.lat > 16.07).toList();
+          final supabaseHmt = list.where((s) => s.lat < 16.07).toList();
 
           final seedSpawns = _getSeedSpawns();
-          final seedQt = seedSpawns.where((s) => s.lat > 16.07);
-          final seedHmt = seedSpawns.where((s) => s.lat < 16.07);
+          final seedQt = seedSpawns.where((s) => s.lat > 16.07).toList();
+          final seedHmt = seedSpawns.where((s) => s.lat < 16.07).toList();
 
           final List<ActiveSpawn> merged = [];
 
-          // 03 Quang Trung
-          if (hasQuangTrung) {
-            merged.addAll(list.where((s) => s.lat > 16.07));
-          } else {
-            // Keep all 20 balanced seed spawns for 03 Quang Trung
-            merged.addAll(seedQt);
-          }
+          // 03 & K7/25 Quang Trung: Bảo toàn Cò Supabase và bổ sung đủ 100 Cò
+          merged.addAll(supabaseQt);
+          final neededQt = (100 - supabaseQt.length).clamp(0, 100);
+          merged.addAll(seedQt.take(neededQt));
 
-          // 120 Hoang Minh Thao
-          if (hasHoangMinhThao) {
-            merged.addAll(list.where((s) => s.lat < 16.07));
-          } else {
-            merged.addAll(seedHmt);
-          }
+          // 120 Hoàng Minh Thảo: Bảo toàn Cò Supabase và bổ sung đủ 100 Cò
+          merged.addAll(supabaseHmt);
+          final neededHmt = (100 - supabaseHmt.length).clamp(0, 100);
+          merged.addAll(seedHmt.take(neededHmt));
 
           // Preserve any inactive state marked locally
           final inactiveIds =

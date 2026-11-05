@@ -41,7 +41,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   late Animation<double> _radarRadiusAnimation;
   late Animation<double> _radarOpacityAnimation;
   String? _targetedSpawnId;
-  bool _isGodMode = false;
+  bool _isGodMode = true; // Mặc định BẬT Radar Toàn Cảnh cho Admin để thấy toàn bộ Cò ở cả 2 khu vực
   bool _isHeatmapVisible = false;
 
   void _viewCampus(DtuCampus campus) {
@@ -841,12 +841,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
       return isCurrentCampusQt ? isQt : !isQt;
     }).toList();
 
-    // Danh sách Cò trong khay: CHỈ hiển thị các con Cò đã vào bán kính 5m (isVisible)
-    final nearby = campusSpawns
-        .where((s) => s.isVisible)
-        .toList()
-      ..sort((a, b) => (a.distanceToUser ?? double.infinity)
-          .compareTo(b.distanceToUser ?? double.infinity));
+    // Danh sách Cò trong khay:
+    // - Sinh viên (hoặc Admin tắt God Mode): CHỈ hiển thị các con Cò đã vào bán kính 5m (isVisible)
+    // - Admin bật God Mode: Hiển thị các Cò đang hoạt động của cơ sở theo cự ly
+    final nearby = (isAdmin && _isGodMode)
+        ? (campusSpawns.where((s) => s.isActive).toList()
+          ..sort((a, b) => (a.distanceToUser ?? double.infinity)
+              .compareTo(b.distanceToUser ?? double.infinity)))
+        : (campusSpawns.where((s) => s.isVisible).toList()
+          ..sort((a, b) => (a.distanceToUser ?? double.infinity)
+              .compareTo(b.distanceToUser ?? double.infinity)));
 
     // Xác định Cò đang được nhắm tới hoặc Cò gần nhất để điều hướng la bàn dẫn đường
     final activeSpawns = campusSpawns.where((s) => s.isActive).toList();
@@ -1039,11 +1043,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       child: _buildUserAvatarMarker(),
                     ),
 
-                  // Cò Active Spawns Markers của cơ sở hiện tại:
-                  // Sinh viên: Chỉ hiển thị khi trong bán kính 5m (isVisible)
-                  // Admin: Xem 100% Cò khi bật God Mode, hoặc chỉ xem 5m khi tắt God Mode
-                  ...campusSpawns
-                      .where((spawn) => (isAdmin && _isGodMode) ? spawn.isActive : spawn.isVisible)
+                  // Cò Active Spawns Markers:
+                  // - Admin ở chế độ Radar Toàn Cảnh (God Mode): Hiển thị TOÀN BỘ CÒ Ở CẢ 2 KHU VỰC (03 Quang Trung VÀ 120 Hoàng Minh Thảo)!
+                  // - Sinh viên (hoặc Admin chuyển sang góc nhìn sinh viên 5m): CHỈ hiển thị Cò cơ sở hiện tại trong bán kính 5m (isVisible)
+                  ...((isAdmin && _isGodMode)
+                          ? spawnState.spawns.where((s) => s.isActive).toList()
+                          : campusSpawns.where((s) => s.isVisible).toList())
                       .map((spawn) {
                         return Marker(
                           point: spawn.coordinates,
