@@ -71,12 +71,30 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
   bool _isProcessingCatch = false;
   bool _hasResult = false;
 
+  // Attempts Mechanics: 3 attempts for normal Cò, 5 attempts for Epic Boss
+  late int _maxAttempts;
+  late int _attemptsLeft;
+  bool get _isEpicCo =>
+      widget.spawn.coTypeId == 'co_thi_ho' ||
+      widget.spawn.coType?.rarity == 'boss' ||
+      widget.spawn.coType?.rarity == 'epic';
+
+  // Enhanced Struggle Tapping & Combo Mechanics
+  int _tapCombo = 0;
+  DateTime? _lastTapTime;
+  bool _isThrashing = false;
+  int _tapsDuringThrash = 0;
+
   final math.Random _random = math.Random();
 
   @override
   void initState() {
     super.initState();
     _behavior = CoBehavior.of(widget.spawn.coType);
+
+    // Initial attempts tuning: 3 for normal, 5 for Epic Boss
+    _maxAttempts = _isEpicCo ? 5 : 3;
+    _attemptsLeft = _maxAttempts;
 
     // Initial dialogue
     _showRandomSpeech(_behavior.idleLines);
@@ -246,26 +264,47 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
         return;
       }
 
-      // Check out of bounds (only reset when the net flies off the entire screen)
+      // Check out of bounds (fires miss when the net flies off the entire screen)
       if (newNetPos.dy < -80 ||
           newNetPos.dy > media.size.height + 80 ||
           newNetPos.dx < -80 ||
           newNetPos.dx > arenaWidth + 80) {
-        _resetNet();
+        _onAttemptFailed(wasEscape: false);
       } else {
         _netPos = newNetPos;
       }
     }
 
-    // 3. Struggle Phase (Tug-of-War)
+    // 3. Struggle Phase (Enhanced Dynamic Tug-of-War with Combos & Thrash)
     if (_isStruggling) {
       _struggleTimeRemaining -= dt;
-      // Cò's struggle drags progress down gently
-      _struggleProgress -= _behavior.struggleStrength * dt;
+
+      // Check combo decay if player stopped tapping for > 450ms
+      if (_lastTapTime != null &&
+          DateTime.now().difference(_lastTapTime!).inMilliseconds > 450) {
+        if (_tapCombo > 0) {
+          _tapCombo = math.max(0, _tapCombo - 1);
+        }
+      }
+
+      // Periodically trigger "Cò Vùng Vẫy / Giãy Dữ Dội"
+      final thrashCycle = _behavior.struggleDuration > 6.0 ? 2.5 : 2.0;
+      final shouldThrash = (_struggleTimeRemaining % thrashCycle) < 0.85;
+      if (shouldThrash && !_isThrashing) {
+        _isThrashing = true;
+        _tapsDuringThrash = 0;
+        HapticFeedback.heavyImpact();
+      } else if (!shouldThrash && _isThrashing) {
+        _isThrashing = false;
+      }
+
+      // Cò pulls down harder during thrashing
+      final thrashMultiplier = _isThrashing ? 1.55 : 1.0;
+      _struggleProgress -= _behavior.struggleStrength * thrashMultiplier * dt;
 
       if (_struggleProgress <= 0.0 || _struggleTimeRemaining <= 0.0) {
-        // Cò escaped the net!
-        _onCoEscaped();
+        // Cò escaped this net attempt!
+        _onAttemptFailed(wasEscape: true);
         return;
       }
 
@@ -344,25 +383,60 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       _isStruggling = true;
       _struggleProgress = (_behavior.initialStruggleBase + throwBonusProgress).clamp(0.15, 0.95);
       _struggleTimeRemaining = _behavior.struggleDuration;
+      _tapCombo = 0;
+      _lastTapTime = null;
+      _isThrashing = false;
+      _tapsDuringThrash = 0;
     });
 
     _struggleShakeController.repeat(reverse: true);
     _showRandomSpeech(_behavior.struggleLines);
   }
 
-  void _reelInTap() {
+  void _reelInTap([Offset? tapPos]) {
     if (!_isStruggling || _isProcessingCatch || _hasResult) return;
 
-    if (_behavior.struggleStrength >= 0.3) {
-      HapticFeedback.heavyImpact();
-    } else if (_behavior.struggleStrength >= 0.18) {
-      HapticFeedback.mediumImpact();
+    final now = DateTime.now();
+    if (_lastTapTime == null || now.difference(_lastTapTime!).inMilliseconds < 450) {
+      _tapCombo++;
     } else {
+      _tapCombo = 1;
+    }
+    _lastTapTime = now;
+
+    // Combo Boost Multiplier:
+    // Combo 1-4: 1.0x
+    // Combo 5-9: 1.25x (Fast Tap)
+    // Combo 10-19: 1.50x (Super Tap)
+    // Combo 20+: 1.80x (Hyper Burst)
+    double comboMultiplier = 1.0;
+    if (_tapCombo >= 20) {
+      comboMultiplier = 1.8;
+      HapticFeedback.heavyImpact();
+    } else if (_tapCombo >= 10) {
+      comboMultiplier = 1.5;
+      HapticFeedback.mediumImpact();
+    } else if (_tapCombo >= 5) {
+      comboMultiplier = 1.25;
       HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.selectionClick();
+    }
+
+    double gain = _behavior.playerTapGain * comboMultiplier;
+
+    // Thrash Counter: If player taps 3 times during Cò's thrash, break thrash and get STUN bonus!
+    if (_isThrashing) {
+      _tapsDuringThrash++;
+      if (_tapsDuringThrash >= 3) {
+        _isThrashing = false;
+        gain += 0.08; // Stun bonus +8% progress
+        HapticFeedback.heavyImpact();
+      }
     }
 
     setState(() {
-      _struggleProgress = math.min(_struggleProgress + _behavior.playerTapGain, 1.0);
+      _struggleProgress = math.min(_struggleProgress + gain, 1.0);
     });
 
     if (_struggleProgress >= 1.0) {
@@ -382,29 +456,56 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     _triggerCatchRpc(_lastCatchBonus, minigameWon: true);
   }
 
-  void _onCoEscaped() {
+  void _onAttemptFailed({required bool wasEscape}) {
     _struggleShakeController.stop();
     HapticFeedback.vibrate();
-    setState(() {
-      _isStruggling = false;
-      _hasResult = true;
-    });
 
-    _showFeedbackDialog(
-      success: false,
-      fled: true,
-      title: 'CÒ XÉ LƯỚI TẨU THOÁT!',
-      message: '${widget.spawn.coType?.name ?? "Cò"} đã giãy giụa quá mạnh và bay mất! Hãy tap nhanh hơn ở lần sau!',
-    );
-  }
+    _attemptsLeft--;
 
-  void _resetNet() {
-    setState(() {
-      _isNetFlying = false;
-      _netPos = null;
-      _netVelocity = null;
-      _netRadius = 36.0;
-    });
+    if (_attemptsLeft <= 0) {
+      // Hết toàn bộ số lần thử -> Cò chạy mất và Thất bại bắt Cò
+      setState(() {
+        _isStruggling = false;
+        _isNetFlying = false;
+        _hasResult = true;
+      });
+
+      _showFeedbackDialog(
+        success: false,
+        fled: true,
+        title: 'CÒ ĐÃ CHẠY MẤT!',
+        message: 'Bạn đã hụt hết $_maxAttempts lần bắt. Chú ${widget.spawn.coType?.name ?? "Cò"} đã hoảng sợ bay mất rồi! Thất bại bắt Cò.',
+      );
+    } else {
+      // Còn lượt thử -> Cho phép ngắm và phóng lại!
+      setState(() {
+        _isStruggling = false;
+        _isNetFlying = false;
+        _netPos = null;
+        _netVelocity = null;
+        _tapCombo = 0;
+        _isThrashing = false;
+      });
+
+      final attemptsMsg = wasEscape
+          ? 'Cò vừa xé lưới! Còn $_attemptsLeft/$_maxAttempts lượt bắt!'
+          : 'Bắn hụt rồi! Còn $_attemptsLeft/$_maxAttempts lượt thử!';
+
+      _showSpeech(attemptsMsg, duration: const Duration(seconds: 2));
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            attemptsMsg,
+            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          ),
+          backgroundColor: Colors.orange.shade800,
+          duration: const Duration(milliseconds: 1500),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _triggerCatchRpc(double catchBonus, {bool minigameWon = true}) async {
@@ -881,16 +982,67 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            'CP ${(100 + widget.spawn.coTypeId.hashCode.abs() % 450)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11.5,
-                              color: GameColors.textMuted,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'CP ${(100 + widget.spawn.coTypeId.hashCode.abs() % 450)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                  color: GameColors.textMuted,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              RarityChip(rarity: coType?.rarity, fontSize: 10),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          // ATTEMPTS INDICATOR: 3 for normal, 5 for Epic Boss
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: _attemptsLeft == 1 ? Colors.red.shade50 : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _attemptsLeft == 1 ? Colors.red.shade300 : const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _isEpicCo ? '👑 Sử thi: ' : 'Lượt bắt: ',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _attemptsLeft == 1 ? Colors.red.shade700 : const Color(0xFF475569),
+                                  ),
+                                ),
+                                for (int i = 0; i < _maxAttempts; i++) ...[
+                                  Icon(
+                                    i < _attemptsLeft
+                                        ? Icons.sports_volleyball_rounded
+                                        : Icons.cancel_rounded,
+                                    size: 13,
+                                    color: i < _attemptsLeft
+                                        ? (_isEpicCo ? const Color(0xFFEAB308) : const Color(0xFF0284C7))
+                                        : Colors.grey.shade400,
+                                  ),
+                                  if (i < _maxAttempts - 1) const SizedBox(width: 2.5),
+                                ],
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$_attemptsLeft/$_maxAttempts',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: _attemptsLeft == 1 ? Colors.red.shade700 : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          RarityChip(rarity: coType?.rarity, fontSize: 10),
                         ],
                       ),
                     ),
@@ -1061,23 +1213,32 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                     AnimatedBuilder(
                       animation: _struggleShakeController,
                       builder: (context, child) {
-                        final shake = (_struggleShakeController.value - 0.5) * _behavior.shakeIntensity;
+                        final shake = (_struggleShakeController.value - 0.5) *
+                            (_isThrashing ? _behavior.shakeIntensity * 1.8 : _behavior.shakeIntensity);
                         return Transform.translate(
                           offset: Offset(shake, 0),
                           child: Container(
-                            width: 100,
-                            height: 100,
+                            width: 104,
+                            height: 104,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: GameColors.dtuSecondary.withOpacity(0.35),
+                              color: (_isThrashing ? Colors.redAccent : GameColors.dtuSecondary)
+                                  .withValues(alpha: _isThrashing ? 0.45 : 0.35),
                               border: Border.all(
-                                color: GameColors.dtuSecondary,
-                                width: 3,
+                                color: _isThrashing ? Colors.redAccent : GameColors.dtuSecondary,
+                                width: _isThrashing ? 4 : 3,
                               ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (_isThrashing ? Colors.redAccent : GameColors.dtuSecondary)
+                                      .withValues(alpha: 0.6),
+                                  blurRadius: _isThrashing ? 22 : 10,
+                                ),
+                              ],
                             ),
-                            child: const Center(
+                            child: Center(
                               child: Icon(
-                                Icons.grid_on_rounded,
+                                _isThrashing ? Icons.flash_on_rounded : Icons.grid_on_rounded,
                                 color: Colors.white,
                                 size: 50,
                               ),
@@ -1092,28 +1253,86 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
           ),
         ),
 
-          // 4. Struggle Tug-of-War Overlay at Bottom
+          // 4. Enhanced Struggle Tug-of-War Overlay at Bottom
           if (_isStruggling)
             Positioned(
-              bottom: 30,
-              left: 20,
-              right: 20,
+              bottom: 26,
+              left: 16,
+              right: 16,
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: GameColors.surface.withOpacity(0.95),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: _getResistanceColor(), width: 2),
+                  color: GameColors.surface.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: _isThrashing
+                        ? Colors.redAccent
+                        : (_struggleProgress >= 0.82 ? Colors.amberAccent : _getResistanceColor()),
+                    width: _isThrashing ? 2.5 : 2,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: _getResistanceColor().withOpacity(0.3),
-                      blurRadius: 16,
+                      color: (_isThrashing ? Colors.redAccent : _getResistanceColor())
+                          .withValues(alpha: _isThrashing ? 0.5 : 0.3),
+                      blurRadius: _isThrashing ? 22 : 16,
                     ),
                   ],
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Banner Cò Vùng Vẫy hoặc Khóa Lưới
+                    if (_isThrashing)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade900,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.redAccent),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.bolt, color: Colors.yellowAccent, size: 16),
+                            SizedBox(width: 5),
+                            Text(
+                              'CÒ ĐANG VÙNG VẪY! BẤM LIÊN TỤC ĐỂ GIỮ LƯỚI!',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (_struggleProgress >= 0.82)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade900,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.greenAccent),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.lock_rounded, color: Colors.amberAccent, size: 15),
+                            SizedBox(width: 5),
+                            Text(
+                              'VÙNG KHÓA LƯỚI! BẤM NHANH ĐỂ CHỐT CÒ!',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1124,13 +1343,13 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                                fontSize: 12.5,
                               ),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: _getResistanceColor().withOpacity(0.25),
+                                color: _getResistanceColor().withValues(alpha: 0.25),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: _getResistanceColor(), width: 1.5),
                               ),
@@ -1143,12 +1362,37 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                                 ),
                               ),
                             ),
+                            if (_tapCombo >= 5) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: _tapCombo >= 20
+                                      ? Colors.red.shade900
+                                      : (_tapCombo >= 10 ? Colors.purple.shade900 : Colors.orange.shade900),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: _tapCombo >= 20
+                                        ? Colors.amberAccent
+                                        : (_tapCombo >= 10 ? Colors.purpleAccent : Colors.orangeAccent),
+                                  ),
+                                ),
+                                child: Text(
+                                  'COMBO x$_tapCombo',
+                                  style: TextStyle(
+                                    color: _tapCombo >= 20 ? Colors.amberAccent : Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         Text(
                           'Còn ${_struggleTimeRemaining.toStringAsFixed(1)}s',
-                          style: const TextStyle(
-                            color: Colors.orangeAccent,
+                          style: TextStyle(
+                            color: _struggleTimeRemaining < 2.0 ? Colors.redAccent : Colors.orangeAccent,
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),
@@ -1156,7 +1400,7 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Progress Bar
+                    // Progress Bar with Critical Glow
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: LinearProgressIndicator(
@@ -1164,11 +1408,13 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                         minHeight: 18,
                         backgroundColor: Colors.grey.shade800,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          _struggleProgress > 0.6
-                              ? GameColors.successGreen
-                              : (_struggleProgress > 0.3
-                                  ? GameColors.dtuSecondary
-                                  : GameColors.warningRed),
+                          _struggleProgress >= 0.82
+                              ? Colors.amberAccent
+                              : (_struggleProgress > 0.6
+                                  ? GameColors.successGreen
+                                  : (_struggleProgress > 0.3
+                                      ? GameColors.dtuSecondary
+                                      : GameColors.warningRed)),
                         ),
                       ),
                     ),
@@ -1180,20 +1426,29 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                       child: ElevatedButton.icon(
                         onPressed: _reelInTap,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: GameColors.dtuSecondary,
-                          foregroundColor: Colors.black87,
+                          backgroundColor: _isThrashing
+                              ? const Color(0xFFEF4444)
+                              : (_tapCombo >= 10 ? const Color(0xFFF59E0B) : GameColors.dtuSecondary),
+                          foregroundColor: _isThrashing ? Colors.white : Colors.black87,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                           elevation: 6,
                         ),
-                        icon: const Icon(Icons.touch_app_rounded, size: 28),
-                        label: const Text(
-                          'NHẤP LIÊN TỤC ĐỂ THU LƯỚI!',
-                          style: TextStyle(
+                        icon: Icon(
+                          _isThrashing ? Icons.bolt_rounded : Icons.touch_app_rounded,
+                          size: 26,
+                        ),
+                        label: Text(
+                          _isThrashing
+                              ? 'BẤM LIÊN TỤC PHÁ GIÃY! (x$_tapCombo)'
+                              : (_tapCombo >= 10
+                                  ? 'TỐC ĐỘ CAO! TIẾP TỤC! (x$_tapCombo)'
+                                  : 'NHẤP MÀN HÌNH LIÊN TỤC!'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w900,
-                            fontSize: 15,
-                            letterSpacing: 0.5,
+                            fontSize: 14,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       ),

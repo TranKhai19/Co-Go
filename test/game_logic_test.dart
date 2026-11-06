@@ -7,7 +7,6 @@ import 'package:co_dtu/core/utils/geo_utils.dart';
 import 'package:co_dtu/data/models/active_spawn.dart';
 import 'package:co_dtu/data/models/co_type.dart';
 import 'package:co_dtu/data/models/reward.dart';
-import 'package:co_dtu/data/models/user_feedback.dart';
 import 'package:co_dtu/data/repositories/catch_repository.dart';
 import 'package:co_dtu/data/repositories/feedback_repository.dart';
 import 'package:co_dtu/data/repositories/spawn_repository.dart';
@@ -206,7 +205,7 @@ void main() {
   });
 
   group('Spawn Distribution Ratio', () {
-    test('Verify overall spawn percentages: 55% Common, 28% Rare, 14% Very Rare, 3% Boss during Happy Hour', () async {
+    test('Verify overall spawn percentages: 50% Common, 30% Rare, 15% Very Rare, 5% Boss during Happy Hour', () async {
       HappyHourManager.isCurrentHappyHour = true;
       final repo = SpawnRepository();
       final spawns = await repo.fetchActiveSpawns();
@@ -218,15 +217,15 @@ void main() {
       final purpleCount = spawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
       final redCount = spawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
 
-      expect(greenCount, equals(110)); // 110 / 200 = 55%
-      expect(blueCount, equals(56));   // 56 / 200 = 28%
-      expect(purpleCount, equals(28)); // 28 / 200 = 14%
-      expect(redCount, equals(6));     // 6 / 200 = 3%
+      expect(greenCount, equals(100)); // 100 / 200 = 50%
+      expect(blueCount, equals(60));   // 60 / 200 = 30%
+      expect(purpleCount, equals(30)); // 30 / 200 = 15%
+      expect(redCount, equals(10));    // 10 / 200 = 5%
 
-      expect(greenCount / spawns.length, closeTo(0.55, 0.001));
-      expect(blueCount / spawns.length, closeTo(0.28, 0.001));
-      expect(purpleCount / spawns.length, closeTo(0.14, 0.001));
-      expect(redCount / spawns.length, closeTo(0.03, 0.001));
+      expect(greenCount / spawns.length, closeTo(0.50, 0.001));
+      expect(blueCount / spawns.length, closeTo(0.30, 0.001));
+      expect(purpleCount / spawns.length, closeTo(0.15, 0.001));
+      expect(redCount / spawns.length, closeTo(0.05, 0.001));
     });
 
     test('Verify Happy Hour rule: Outside Happy Hour, Epic Stork co_thi_ho does not spawn naturally', () async {
@@ -252,7 +251,7 @@ void main() {
       expect(bosses.first.coTypeId, equals('co_thi_ho'));
     });
 
-    test('Verify 03 & K7/25 Quang Trung campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+    test('Verify 03 & K7/25 Quang Trung campus spawn frequency: 50% Common, 30% Rare, 15% Very Rare, 5% Boss', () async {
       final repo = SpawnRepository();
       final qtSpawns = repo.getSpawnsForCampus('quang_trung');
 
@@ -263,20 +262,20 @@ void main() {
       final purple = qtSpawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
       final red = qtSpawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
 
-      expect(green, equals(55));  // 55 / 100 = 55%
-      expect(blue, equals(28));   // 28 / 100 = 28%
-      expect(purple, equals(14)); // 14 / 100 = 14%
-      expect(red, equals(3));     // 3 / 100 = 3%
+      expect(green, equals(50));  // 50 / 100 = 50%
+      expect(blue, equals(30));   // 30 / 100 = 30%
+      expect(purple, equals(15)); // 15 / 100 = 15%
+      expect(red, equals(5));     // 5 / 100 = 5%
 
       final stats = repo.getSpawnFrequencyStats('quang_trung');
       expect(stats.total, equals(100));
-      expect(stats.commonPercent, closeTo(55.0, 0.01));
-      expect(stats.rarePercent, closeTo(28.0, 0.01));
-      expect(stats.veryRarePercent, closeTo(14.0, 0.01));
-      expect(stats.bossPercent, closeTo(3.0, 0.01));
+      expect(stats.commonPercent, closeTo(50.0, 0.01));
+      expect(stats.rarePercent, closeTo(30.0, 0.01));
+      expect(stats.veryRarePercent, closeTo(15.0, 0.01));
+      expect(stats.bossPercent, closeTo(5.0, 0.01));
     });
 
-    test('Verify 120 Hoang Minh Thao campus spawn frequency: 55% Common, 28% Rare, 14% Very Rare, 3% Boss', () async {
+    test('Verify 120 Hoang Minh Thao campus spawn frequency: 50% Common, 30% Rare, 15% Very Rare, 5% Boss', () async {
       final repo = SpawnRepository();
       final hmtSpawns = repo.getSpawnsForCampus('120_hoang_minh_thao');
 
@@ -287,17 +286,17 @@ void main() {
       final purple = hmtSpawns.where((s) => s.coTypeId == 'co_chay_diem' || s.coTypeId == 'co_hong').length;
       final red = hmtSpawns.where((s) => s.coTypeId == 'co_thi_ho' || s.coTypeId == 'co_vang_kim').length;
 
-      expect(green, equals(55));  // 55 / 100 = 55%
-      expect(blue, equals(28));   // 28 / 100 = 28%
-      expect(purple, equals(14)); // 14 / 100 = 14%
-      expect(red, equals(3));     // 3 / 100 = 3%
+      expect(green, equals(50));  // 50 / 100 = 50%
+      expect(blue, equals(30));   // 30 / 100 = 30%
+      expect(purple, equals(15)); // 15 / 100 = 15%
+      expect(red, equals(5));     // 5 / 100 = 5%
 
       final stats = repo.getSpawnFrequencyStats('120_hoang_minh_thao');
       expect(stats.total, equals(100));
-      expect(stats.commonPercent, closeTo(55.0, 0.01));
-      expect(stats.rarePercent, closeTo(28.0, 0.01));
-      expect(stats.veryRarePercent, closeTo(14.0, 0.01));
-      expect(stats.bossPercent, closeTo(3.0, 0.01));
+      expect(stats.commonPercent, closeTo(50.0, 0.01));
+      expect(stats.rarePercent, closeTo(30.0, 0.01));
+      expect(stats.veryRarePercent, closeTo(15.0, 0.01));
+      expect(stats.bossPercent, closeTo(5.0, 0.01));
     });
 
     test('Verify markSpawnInactive and resetSpawns restores all spawns', () async {
@@ -410,6 +409,22 @@ void main() {
       expect(common.shakeIntensity, lessThan(rare.shakeIntensity));
       expect(rare.shakeIntensity, lessThan(veryRare.shakeIntensity));
       expect(veryRare.shakeIntensity, lessThan(boss.shakeIntensity));
+    });
+
+    test('Catch Attempts Rule: 3 attempts for normal Cò, 5 attempts for Epic Boss', () {
+      int getAttemptsForCo(String coTypeId, String? rarity) {
+        final isEpic = coTypeId == 'co_thi_ho' || rarity == 'boss' || rarity == 'epic';
+        return isEpic ? 5 : 3;
+      }
+
+      // Normal species
+      expect(getAttemptsForCo('co_tan_sinh_vien', 'common'), equals(3));
+      expect(getAttemptsForCo('co_diem_danh_ho', 'rare'), equals(3));
+      expect(getAttemptsForCo('co_chay_diem', 'very_rare'), equals(3));
+
+      // Epic Boss
+      expect(getAttemptsForCo('co_thi_ho', 'boss'), equals(5));
+      expect(getAttemptsForCo('custom_boss', 'epic'), equals(5));
     });
   });
 

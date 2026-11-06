@@ -204,14 +204,14 @@ class SpawnRepository {
       if (GeoUtils.isPointInPolygon(candidate, polygon)) {
         final randTypeVal = random.nextDouble();
         final isHappyHour = HappyHourManager.isCurrentHappyHour;
-        CoType type = coTypes[0]; // 55% Phổ thông
-        if (randTypeVal > 0.97) {
-          // Chỉ xuất hiện Cò Sử Thi (co_thi_ho) trong Giờ Vàng (12-13h & 16-17h hoặc Admin bật)
+        CoType type = coTypes[0]; // 50% Phổ thông
+        if (randTypeVal > 0.95) {
+          // Chỉ xuất hiện Cò Sử Thi (co_thi_ho) trong Giờ Vàng (12-13h & 16-17h hoặc Admin bật) - 5%
           type = isHappyHour ? coTypes[3] : coTypes[2];
-        } else if (randTypeVal > 0.83) {
-          type = coTypes[2]; // 14% Rất hiếm
-        } else if (randTypeVal > 0.55) {
-          type = coTypes[1]; // 28% Hiếm
+        } else if (randTypeVal > 0.80) {
+          type = coTypes[2]; // 15% Rất hiếm
+        } else if (randTypeVal > 0.50) {
+          type = coTypes[1]; // 30% Hiếm
         }
 
         final spawnId = '$prefix-${now.millisecondsSinceEpoch % 100000}-${newSpawns.length + 1}';
@@ -463,7 +463,7 @@ class SpawnRepository {
   }
 
   /// Seed Spawns with exact Balancing Sheet distribution:
-  /// 55% Phổ thông (Trắng), 28% Hiếm (Xám), 14% Rất hiếm (Hồng), 3% Sử thi / Boss (Vàng Kim)
+  /// 50% Phổ thông (Trắng), 30% Hiếm (Xám), 15% Rất hiếm (Hồng), 5% Sử thi / Boss (Vàng Kim)
   static List<ActiveSpawn> _getSeedSpawns() {
     final now = DateTime.now();
     final expireTime = now.add(const Duration(hours: 12));
@@ -579,10 +579,10 @@ class SpawnRepository {
   }
 
   /// Helper to build exactly 100 spawns per campus satisfying the Balancing Sheet:
-  /// - 55 Common (55%)
-  /// - 28 Rare (28%)
-  /// - 14 Very Rare (14%)
-  /// - 3 Boss / Sử thi (3%)
+  /// - 50 Common (50%)
+  /// - 30 Rare (30%)
+  /// - 15 Very Rare (15%)
+  /// - 5 Boss / Sử thi (5%)
   static List<ActiveSpawn> _buildCampusSpawns({
     required String prefix,
     required LatLng center,
@@ -661,10 +661,10 @@ class SpawnRepository {
     }
 
     // Assign types strictly following the Balancing Sheet:
-    // - 55 Common (index 0..54)   -> 55%
-    // - 28 Rare (index 55..82)     -> 28%
-    // - 14 Very Rare (index 83..96)-> 14%
-    // - 3 Boss / Sử thi (index 97..99) -> 3%
+    // - 50 Common (index 0..49)   -> 50%
+    // - 30 Rare (index 50..79)     -> 30%
+    // - 15 Very Rare (index 80..94)-> 15%
+    // - 5 Boss / Sử thi (index 95..99) -> 5%
     // Total = 100 spawns
     for (int i = 0; i < 100; i++) {
       final idNum = (i + 1).toString().padLeft(3, '0');
@@ -672,11 +672,11 @@ class SpawnRepository {
       final pt = points[i];
 
       CoType type;
-      if (i < 55) {
+      if (i < 50) {
         type = coCommon;
-      } else if (i < 55 + 28) {
+      } else if (i < 50 + 30) {
         type = coRare;
-      } else if (i < 55 + 28 + 14) {
+      } else if (i < 50 + 30 + 15) {
         type = coVeryRare;
       } else {
         type = coBoss;

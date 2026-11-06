@@ -670,7 +670,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                         const SizedBox(height: 2),
                         const Text(
-                          'Tần suất: 55% Thường • 28% Hiếm • 14% Rất hiếm • 3% Sử thi',
+                          'Tần suất: 50% Thường • 30% Hiếm • 15% Rất hiếm • 5% Sử thi',
                           style: TextStyle(
                             color: GameColors.primary,
                             fontSize: 10.5,
@@ -1590,7 +1590,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       Icon(Icons.analytics_outlined, size: 13, color: GameColors.primary),
                       SizedBox(width: 4),
                       Text(
-                        'Tần suất: 55/28/14/3%',
+                        'Tần suất: 50/30/15/5%',
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,

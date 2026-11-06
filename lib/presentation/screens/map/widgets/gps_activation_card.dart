@@ -347,3 +347,4 @@ class _GpsActivationCardState extends ConsumerState<GpsActivationCard>
     );
   }
 }
+
