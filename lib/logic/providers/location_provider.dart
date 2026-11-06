@@ -74,7 +74,6 @@ class LocationNotifier extends StateNotifier<LocationState>
     with WidgetsBindingObserver {
   StreamSubscription<Position>? _positionSubscription;
   StreamSubscription<ServiceStatus>? _serviceStatusSubscription;
-  ServiceStatus? _lastServiceStatus;
   bool _isInitializing = false;
 
   LocationNotifier()
@@ -96,7 +95,6 @@ class LocationNotifier extends StateNotifier<LocationState>
         _serviceStatusSubscription =
             Geolocator.getServiceStatusStream().listen((status) {
           debugPrint('[LocationNotifier] Service status changed: $status');
-          _lastServiceStatus = status;
 
           if (status == ServiceStatus.enabled) {
             // Khi thiết bị bật GPS -> Tự động kích hoạt lại lấy vị trí ngay lập tức
@@ -122,8 +120,8 @@ class LocationNotifier extends StateNotifier<LocationState>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
-    if (lifecycleState == AppLifecycleState.resumed) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
       debugPrint('[LocationNotifier] App resumed, re-evaluating GPS...');
       _isInitializing = false;
       _initLocation();

@@ -257,7 +257,6 @@ class _AdminLiveOpsSheetState extends ConsumerState<AdminLiveOpsSheet> {
   Widget build(BuildContext context) {
     final presence = ref.watch(onlinePresenceProvider);
     final happyHour = ref.watch(happyHourProvider);
-    final spawnStats = ref.watch(spawnProvider.notifier).getSpawnStats(widget.activeCampusId);
 
     return Container(
       decoration: const BoxDecoration(

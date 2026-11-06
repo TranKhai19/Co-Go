@@ -66,7 +66,7 @@ class CollectionNotifier extends StateNotifier<CollectionState> {
             .select('co_type_id')
             .eq('user_id', user.id);
 
-        if (res is List && res.isNotEmpty) {
+        if (res.isNotEmpty) {
           caughtSet = res.map((r) => r['co_type_id'] as String).toSet();
         }
       } catch (_) {}

@@ -852,7 +852,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
     final coType = widget.spawn.coType;
     final rarityColor = GameColors.getRarityColor(coType?.rarity);
     final size = MediaQuery.of(context).size;
-    final topPadding = MediaQuery.of(context).padding.top;
     final bodyHeight = size.height;
     _launcherPos = Offset(size.width / 2, bodyHeight - 72.0);
 
@@ -1362,6 +1361,25 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
                                 ),
                               ),
                             ),
+                            if (_lastThrowQuality != null) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: _getQualityColor(_lastThrowQuality!).withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: _getQualityColor(_lastThrowQuality!), width: 1.5),
+                                ),
+                                child: Text(
+                                  _getQualityLabel(_lastThrowQuality!),
+                                  style: TextStyle(
+                                    color: _getQualityColor(_lastThrowQuality!),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (_tapCombo >= 5) ...[
                               const SizedBox(width: 8),
                               Container(
@@ -1614,32 +1632,6 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       ),
     ),
   );
-  }
-
-  Widget _hudItem(IconData icon, String label, String value, Color color) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(fontSize: 9, color: Colors.grey),
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
   }
 }
 

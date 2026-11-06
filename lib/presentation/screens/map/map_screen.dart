@@ -12,7 +12,6 @@ import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/campus_boundary_provider.dart';
-import '../../../logic/providers/broadcast_provider.dart';
 import '../../../logic/providers/happy_hour_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/online_presence_provider.dart';
@@ -302,7 +301,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   subtitle: const Text('Kích hoạt Cò Thi Hộ (Vàng Kim) ngay lập tức', style: TextStyle(fontSize: 11.5)),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    final dropped = await ref.read(spawnProvider.notifier).dropEventBoss(
+                    await ref.read(spawnProvider.notifier).dropEventBoss(
                           campusId: activeCampus.id,
                           targetLocation: point,
                           count: 1,

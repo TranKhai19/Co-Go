@@ -194,7 +194,7 @@ class _RewardScreenState extends ConsumerState<RewardScreen> {
 
   void _toggleRewardActive(RewardMilestone reward) async {
     final nextState = !reward.isActive;
-    final success = await ref
+    await ref
         .read(rewardProvider.notifier)
         .toggleRewardActive(reward.id, nextState);
     if (mounted) {
