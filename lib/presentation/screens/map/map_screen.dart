@@ -26,6 +26,7 @@ import 'widgets/admin_spawn_control_sheet.dart';
 import 'widgets/broadcast_banner_widget.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
+import 'widgets/gps_activation_card.dart';
 import 'widgets/mock_location_banner.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
@@ -1318,69 +1319,69 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
                 // 1. Thông báo trạng thái GPS nếu đang chờ, chưa có GPS thực tế hoặc bị lỗi quyền (Chỉ hiển thị cho Sinh viên, Admin được miễn trừ)
                 if (!isAdmin && !locationState.hasRealGpsFix)
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: (locationState.errorMessage != null
-                              ? GameColors.warningRed
-                              : GameColors.warning)
-                          .withOpacity(0.95),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          locationState.isLoading
-                              ? Icons.sync_rounded
-                              : Icons.location_searching_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            locationState.errorMessage ??
-                                (locationState.isLoading
-                                    ? (kIsWeb
-                                        ? 'Đang xác định GPS... Vui lòng bấm "Cho phép" khi trình duyệt hỏi vị trí.'
-                                        : 'Đang tìm kiếm tín hiệu GPS... Vui lòng chờ thiết bị khóa tọa độ.')
-                                    : 'Chưa nhận được GPS thực tế. Bấm "Thử lại" hoặc kiểm tra quyền vị trí.'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                  locationState.isPermissionDeniedForever
+                      ? const GpsActivationCard(isCompact: false)
+                      : Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: (locationState.errorMessage != null
+                                    ? GameColors.warningRed
+                                    : GameColors.warning)
+                                .withOpacity(0.95),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ),
-                        if (locationState.isGpsServiceDisabled && !kIsWeb)
-                          TextButton(
-                            onPressed: () => Geolocator.openLocationSettings(),
-                            child: const Text('Bật GPS',
-                                style: TextStyle(
+                          child: Row(
+                            children: [
+                              Icon(
+                                locationState.isLoading
+                                    ? Icons.sync_rounded
+                                    : Icons.location_searching_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  locationState.errorMessage ??
+                                      (locationState.isLoading
+                                          ? (kIsWeb
+                                              ? 'Đang xác định GPS... Vui lòng bấm "Cho phép" khi trình duyệt hỏi vị trí.'
+                                              : 'Đang tìm kiếm tín hiệu GPS... Vui lòng chờ thiết bị khóa tọa độ.')
+                                          : 'Chưa nhận được GPS. Bấm "Bật ngay" để cấp quyền vị trí.'),
+                                  style: const TextStyle(
                                     color: Colors.white,
-                                    fontWeight: FontWeight.bold)),
-                          )
-                        else if (locationState.isPermissionDeniedForever && !kIsWeb)
-                          TextButton(
-                            onPressed: () => Geolocator.openAppSettings(),
-                            child: const Text('Mở Quyền',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold)),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (locationState.isGpsServiceDisabled && !kIsWeb)
+                                TextButton(
+                                  onPressed: () => Geolocator.openLocationSettings(),
+                                  child: const Text('Bật GPS',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold)),
+                                )
+                              else
+                                ElevatedButton(
+                                  onPressed: () => ref
+                                      .read(locationProvider.notifier)
+                                      .requestPermissionAndStart(),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: GameColors.primary,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    elevation: 1,
+                                  ),
+                                  child: const Text('Bật ngay',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                ),
+                            ],
                           ),
-                        TextButton(
-                          onPressed: () => ref
-                              .read(locationProvider.notifier)
-                              .refreshLocation(),
-                          child: const Text('Thử lại',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                  )
+                        )
                 // Thông báo khi Admin đang bật chế độ mô phỏng vị trí
                 else if (locationState.isSimulatedByAdmin)
                   Container(
@@ -1604,15 +1605,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 92,
+            height: (!isAdmin && !ref.watch(locationProvider).hasRealGpsFix) ? 76 : 92,
             child: (!isAdmin && !ref.watch(locationProvider).hasRealGpsFix)
-                ? const Center(
-                    child: Text(
-                      'Đang chờ tín hiệu GPS thực tế...\nVui lòng cấp quyền vị trí để phát hiện Cò trong trường.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: GameColors.textMuted, fontSize: 12),
-                    ),
-                  )
+                ? const GpsActivationCard(isCompact: true)
                 : nearby.isEmpty
                     ? Center(
                         child: Text(

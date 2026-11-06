@@ -361,6 +361,72 @@ class LocationNotifier extends StateNotifier<LocationState>
     await _initLocation();
   }
 
+  /// Kích hoạt trực tiếp từ thao tác chạm (User Gesture) của người dùng.
+  /// Trên Web (Safari iOS & Chrome Android), việc gọi từ nút bấm là bắt buộc
+  /// để trình duyệt không chặn pop-up xin quyền vị trí native.
+  Future<bool> requestPermissionAndStart() async {
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: null,
+      isSimulatedByAdmin: false,
+    );
+    _isInitializing = false;
+
+    try {
+      // 1. Kiểm tra dịch vụ định vị phần cứng (Mobile Native)
+      if (!kIsWeb) {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) {
+          state = state.copyWith(
+            isLoading: false,
+            hasRealGpsFix: false,
+            isGpsServiceDisabled: true,
+            errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
+          );
+          await Geolocator.openLocationSettings();
+          return false;
+        }
+      }
+
+      // 2. Yêu cầu cấp quyền vị trí
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.unableToDetermine) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        state = state.copyWith(
+          isLoading: false,
+          hasRealGpsFix: false,
+          isPermissionDeniedForever: true,
+          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.',
+        );
+        return false;
+      }
+
+      if (permission == LocationPermission.denied && !kIsWeb) {
+        state = state.copyWith(
+          isLoading: false,
+          hasRealGpsFix: false,
+          errorMessage: 'Bạn chưa cấp quyền vị trí. Vui lòng bấm cho phép để bắt Cò.',
+        );
+        return false;
+      }
+
+      // 3. Khởi tạo và kết nối luồng GPS ngay lập tức
+      await _initLocation();
+      return state.hasRealGpsFix;
+    } catch (e) {
+      debugPrint('[LocationNotifier] requestPermissionAndStart error: $e');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Lỗi kích hoạt GPS: $e',
+      );
+      return false;
+    }
+  }
+
   /// Hỗ trợ Admin kiểm thử tính năng tại cơ sở khi ở văn phòng hoặc đang cấu hình
   void adminSimulateCampusLocation(String campusId) {
     final campus = AppConfig.campuses.firstWhere(

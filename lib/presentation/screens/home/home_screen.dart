@@ -5,6 +5,7 @@ import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
 import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/leaderboard_provider.dart';
+import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/nav_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
 import '../../widgets/ui_kit.dart';
@@ -43,6 +44,66 @@ class HomeScreen extends ConsumerWidget {
                 catches: profile.totalCatches,
                 avatarUrl: profile.avatarUrl,
               ),
+              if (!profile.isAdmin && !ref.watch(locationProvider).hasRealGpsFix) ...[
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () {
+                    ref.read(locationProvider.notifier).requestPermissionAndStart();
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFFF7ED), Color(0xFFFFEDD5)],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFFDBA74), width: 1.2),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade100,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.location_searching_rounded, color: Colors.orange.shade800, size: 18),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Chưa kích hoạt định vị GPS',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF9A3412)),
+                              ),
+                              Text(
+                                'Chạm để cấp quyền và quét Cò quanh trường',
+                                style: TextStyle(fontSize: 11, color: Color(0xFFC2410C)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        ElevatedButton(
+                          onPressed: () {
+                            ref.read(locationProvider.notifier).requestPermissionAndStart();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: GameColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Bật ngay', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               _EventBanner(onJoin: () => goTab(NavTab.map)),
               const SizedBox(height: 20),
