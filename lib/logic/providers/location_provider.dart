@@ -74,7 +74,18 @@ class LocationNotifier extends StateNotifier<LocationState>
     with WidgetsBindingObserver {
   StreamSubscription<Position>? _positionSubscription;
   StreamSubscription<ServiceStatus>? _serviceStatusSubscription;
-  bool _isInitializing = false;
+
+  /// Single-flight lock: tránh gọi _initLocation() chồng chéo gây lỗi
+  /// `Already listening for location updates` trên iOS hoặc `PermissionRequestInProgressException`.
+  Future<void>? _activeInitFuture;
+
+  /// Bộ đếm thế hệ để hủy kết quả cũ khi có lệnh refresh/pause mới hơn.
+  int _initGeneration = 0;
+
+  bool _isPaused = false;
+  bool get isTrackingPaused => _isPaused;
+
+  bool _hasRetriedStreamRestart = false;
 
   LocationNotifier()
       : super(LocationState(
@@ -86,7 +97,7 @@ class LocationNotifier extends StateNotifier<LocationState>
         )) {
     WidgetsBinding.instance.addObserver(this);
     _listenToServiceStatus();
-    _initLocation();
+    _startOrJoinInit();
   }
 
   void _listenToServiceStatus() {
@@ -97,15 +108,26 @@ class LocationNotifier extends StateNotifier<LocationState>
           debugPrint('[LocationNotifier] Service status changed: $status');
 
           if (status == ServiceStatus.enabled) {
-            // Khi thiết bị bật GPS -> Tự động kích hoạt lại lấy vị trí ngay lập tức
-            state = state.copyWith(
-              isGpsServiceDisabled: false,
-              errorMessage: null,
-            );
-            _isInitializing = false;
-            _initLocation();
+            final wasDisabled = state.isGpsServiceDisabled;
+            if (wasDisabled) {
+              state = state.copyWith(
+                isGpsServiceDisabled: false,
+                errorMessage: null,
+              );
+            }
+            // Trên iOS, CLLocationManager phát `ServiceStatus.enabled` NGAY LẬP TỨC khi vừa khởi tạo.
+            // Chỉ khởi động lại khi trước đó GPS bị tắt hoặc stream chưa chạy (không phá init đang chạy!).
+            if (wasDisabled ||
+                (!_isPaused &&
+                    _positionSubscription == null &&
+                    !state.hasRealGpsFix &&
+                    _activeInitFuture == null)) {
+              _startOrJoinInit();
+            }
           } else if (status == ServiceStatus.disabled) {
+            _cancelPositionStream();
             state = state.copyWith(
+              isLoading: false,
               hasRealGpsFix: false,
               isOutOfCampus: true,
               isGpsServiceDisabled: true,
@@ -122,21 +144,80 @@ class LocationNotifier extends StateNotifier<LocationState>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      debugPrint('[LocationNotifier] App resumed, re-evaluating GPS...');
-      _isInitializing = false;
-      _initLocation();
+      debugPrint('[LocationNotifier] App resumed, checking GPS state...');
+      if (_isPaused || this.state.isSimulatedByAdmin) return;
+
+      // Khi quay lại từ Cài đặt hoặc sau khi background: chỉ khởi động lại nếu cần
+      final needsRestart = _positionSubscription == null ||
+          !this.state.hasRealGpsFix ||
+          this.state.isGpsServiceDisabled ||
+          this.state.isPermissionDeniedForever;
+      if (needsRestart) {
+        _startOrJoinInit();
+      }
     }
   }
 
-  /// Khởi tạo và liên tục theo dõi vị trí GPS từ phần cứng thiết bị (Web & Mobile Native)
-  Future<void> _initLocation() async {
-    // Nếu Admin đang bật chế độ mô phỏng vị trí kiểm thử, không tự ghi đè
-    if (state.isSimulatedByAdmin) return;
-    if (_isInitializing) {
-      debugPrint('[LocationNotifier] _initLocation already in progress, skipping duplicate call.');
-      return;
+  /// Đảm bảo chỉ có duy nhất một phiên khởi tạo GPS chạy tại một thời điểm.
+  /// Nếu [forceRestart] = true (người dùng bấm làm mới / bật lại), hủy thế hệ cũ và chạy mới.
+  Future<void> _startOrJoinInit({
+    bool forceRestart = false,
+    bool openSettingsIfBlocked = false,
+  }) {
+    if (state.isSimulatedByAdmin && !forceRestart) {
+      return Future.value();
     }
-    _isInitializing = true;
+
+    if (!forceRestart && _activeInitFuture != null) {
+      debugPrint(
+          '[LocationNotifier] _initLocation already in progress, joining existing request.');
+      return _activeInitFuture!;
+    }
+
+    final int generation = ++_initGeneration;
+    late final Future<void> future;
+    future = _initLocation(
+      generation: generation,
+      openSettingsIfBlocked: openSettingsIfBlocked,
+    ).whenComplete(() {
+      if (identical(_activeInitFuture, future)) {
+        _activeInitFuture = null;
+      }
+    });
+
+    _activeInitFuture = future;
+    return future;
+  }
+
+  Future<void> _cancelPositionStream() async {
+    final sub = _positionSubscription;
+    _positionSubscription = null;
+    if (sub != null) {
+      try {
+        await sub.cancel();
+      } catch (e) {
+        debugPrint('[LocationNotifier] Error cancelling position stream: $e');
+      }
+    }
+  }
+
+  bool _isStale(int generation) =>
+      !mounted || generation != _initGeneration || _isPaused;
+
+  bool _isPermissionError(Object err) {
+    if (err is PermissionDeniedException) return true;
+    final msg = err.toString().toLowerCase();
+    return msg.contains('permission') ||
+        msg.contains('denied') ||
+        msg.contains('user denied geolocation');
+  }
+
+  /// Khởi tạo và liên tục theo dõi vị trí GPS từ phần cứng thiết bị (Web & Mobile Native)
+  Future<void> _initLocation({
+    required int generation,
+    bool openSettingsIfBlocked = false,
+  }) async {
+    if (_isStale(generation) || state.isSimulatedByAdmin) return;
 
     try {
       state = state.copyWith(
@@ -147,16 +228,19 @@ class LocationNotifier extends StateNotifier<LocationState>
         isOutOfCampus: !state.hasRealGpsFix ? true : state.isOutOfCampus,
       );
 
-      // 1. Kiểm tra dịch vụ định vị (Chỉ chạy trên Mobile, Web do trình duyệt quản lý)
+      // 1. Kiểm tra dịch vụ định vị phần cứng (Chỉ chạy trên Mobile Native)
       if (!kIsWeb) {
-        bool serviceEnabled = false;
+        bool serviceEnabled = true;
         try {
           serviceEnabled = await Geolocator.isLocationServiceEnabled();
         } catch (e) {
-          debugPrint('[LocationNotifier] Check service error: $e');
+          debugPrint('[LocationNotifier] Check service error (continuing): $e');
         }
 
+        if (_isStale(generation)) return;
+
         if (!serviceEnabled) {
+          await _cancelPositionStream();
           state = state.copyWith(
             isLoading: false,
             hasRealGpsFix: false,
@@ -164,54 +248,70 @@ class LocationNotifier extends StateNotifier<LocationState>
             isGpsServiceDisabled: true,
             errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
           );
+          if (openSettingsIfBlocked) {
+            await Geolocator.openLocationSettings();
+          }
           return;
         }
       }
 
-      // 2. Kiểm tra và yêu cầu quyền vị trí (An toàn cho cả Safari Web, Chrome Web & Mobile)
-      LocationPermission permission = LocationPermission.denied;
-      try {
-        permission = await Geolocator.checkPermission();
-      } catch (e) {
-        debugPrint('[LocationNotifier] checkPermission error: $e');
-      }
+      // 2. Kiểm tra và yêu cầu quyền vị trí
+      if (!kIsWeb) {
+        LocationPermission permission = await _resolveNativePermission();
+        if (_isStale(generation)) return;
 
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.unableToDetermine) {
+        if (permission == LocationPermission.denied) {
+          state = state.copyWith(
+            isLoading: false,
+            hasRealGpsFix: false,
+            isOutOfCampus: true,
+            errorMessage:
+                'Vui lòng cho phép quyền truy cập vị trí GPS để xác định khuôn viên trường.',
+          );
+          return;
+        }
+
+        if (permission == LocationPermission.deniedForever) {
+          state = state.copyWith(
+            isLoading: false,
+            hasRealGpsFix: false,
+            isOutOfCampus: true,
+            isPermissionDeniedForever: true,
+            errorMessage:
+                'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị.',
+          );
+          if (openSettingsIfBlocked) {
+            await Geolocator.openAppSettings();
+          }
+          return;
+        }
+      } else {
+        // Trên Web: chỉ kiểm tra trạng thái quyền, KHÔNG gọi Geolocator.requestPermission()
+        // vì geolocator_web trả về `deniedForever` cho mọi lỗi (kể cả timeout/unavailable).
+        // Thay vào đó để getPositionStream / getCurrentPosition tự kích hoạt prompt native.
         try {
-          permission = await Geolocator.requestPermission();
+          final webPerm = await Geolocator.checkPermission();
+          debugPrint('[LocationNotifier] Web permission status: $webPerm');
+          if (webPerm == LocationPermission.deniedForever) {
+            // Vẫn thử lấy vị trí 1 lần ở bước dưới để xác thực (Safari/WebView đôi khi báo stale)
+            debugPrint(
+                '[LocationNotifier] Web Permissions API reported deniedForever, verifying via geolocation API...');
+          }
         } catch (e) {
-          debugPrint('[LocationNotifier] requestPermission error: $e');
+          debugPrint('[LocationNotifier] Web checkPermission ignored: $e');
         }
       }
 
-      if (permission == LocationPermission.denied && !kIsWeb) {
-        state = state.copyWith(
-          isLoading: false,
-          hasRealGpsFix: false,
-          isOutOfCampus: true,
-          errorMessage: 'Vui lòng cho phép quyền truy cập vị trí GPS để xác định khuôn viên trường.',
-        );
-        return;
-      }
-
-      if (permission == LocationPermission.deniedForever && !kIsWeb) {
-        state = state.copyWith(
-          isLoading: false,
-          hasRealGpsFix: false,
-          isOutOfCampus: true,
-          isPermissionDeniedForever: true,
-          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị.',
-        );
-        return;
-      }
+      if (_isStale(generation)) return;
 
       // 3. Lấy ngay vị trí đã biết gần nhất để UI có fix tức thì (Mobile Native)
       if (!kIsWeb) {
         try {
           final lastKnown = await Geolocator.getLastKnownPosition();
+          if (_isStale(generation)) return;
           if (lastKnown != null) {
-            debugPrint('[LocationNotifier] Instant Last Known GPS: ${lastKnown.latitude}, ${lastKnown.longitude}');
+            debugPrint(
+                '[LocationNotifier] Instant Last Known GPS: ${lastKnown.latitude}, ${lastKnown.longitude}');
             _updatePosition(lastKnown, isRealFix: true);
           }
         } catch (e) {
@@ -219,101 +319,278 @@ class LocationNotifier extends StateNotifier<LocationState>
         }
       }
 
-      // 4. Cấu hình LocationSettings cho Stream liên tục
-      // TUYỆT ĐỐI KHÔNG ĐẶT timeLimit trên getPositionStream vì khi timeLimit kích hoạt,
-      // Dart stream sẽ ném TimeoutException và ĐÓNG VĨNH VIỄN stream định vị!
-      late final LocationSettings streamSettings;
-      if (kIsWeb) {
-        streamSettings = const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          distanceFilter: 1,
-        );
-      } else if (defaultTargetPlatform == TargetPlatform.android) {
-        streamSettings = AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1,
-          intervalDuration: const Duration(seconds: 1),
-        );
-      } else if (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS) {
-        streamSettings = AppleSettings(
-          accuracy: LocationAccuracy.high,
-          activityType: ActivityType.fitness,
-          distanceFilter: 1,
-          pauseLocationUpdatesAutomatically: false,
-        );
-      } else {
-        streamSettings = const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 1,
-        );
-      }
+      if (_isStale(generation)) return;
 
-      // 5. Khởi tạo Stream GPS liên tục theo thời gian thực từ phần cứng thiết bị
-      await _positionSubscription?.cancel();
-      _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: streamSettings,
-      ).listen(
-        (pos) {
-          debugPrint('[LocationNotifier] Realtime GPS Stream: ${pos.latitude}, ${pos.longitude}');
-          _updatePosition(pos, isRealFix: true);
-        },
-        onError: (err) {
-          debugPrint('[LocationNotifier] GPS Stream non-fatal error: $err');
-          // Nếu trên Android bị từ chối High do user chỉ cấp Approximate (Coarse), fallback sang medium
-          if (defaultTargetPlatform == TargetPlatform.android &&
-              err.toString().toLowerCase().contains('permission')) {
-            _fallbackToMediumStream();
-          }
-        },
-        cancelOnError: false,
-      );
+      // 4. Hủy sạch stream cũ TRƯỚC KHI tạo stream mới (tránh lỗi Already listening trên iOS)
+      await _cancelPositionStream();
+      if (_isStale(generation)) return;
 
-      // 6. Truy vấn lấy ngay vị trí hiện tại (Fresh GPS Fix) với thời gian chờ hợp lý (15s)
-      try {
-        final currentPos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 15),
-          ),
-        );
-        debugPrint('[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
-        _updatePosition(currentPos, isRealFix: true);
-      } catch (e) {
-        debugPrint('[LocationNotifier] High accuracy getCurrentPosition error ($e), trying balanced...');
-        if (!state.hasRealGpsFix) {
-          try {
-            final fastPos = await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.medium,
-                timeLimit: Duration(seconds: 10),
-              ),
-            );
-            debugPrint('[LocationNotifier] Balanced/Low GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
-            _updatePosition(fastPos, isRealFix: true);
-          } catch (e2) {
-            debugPrint('[LocationNotifier] Low fallback notice: $e2');
-            if (!state.hasRealGpsFix) {
-              state = state.copyWith(
-                isLoading: false,
-                errorMessage: 'Đang đợi tín hiệu định vị GPS... Vui lòng ra nơi thoáng hoặc bấm "Thử lại".',
-              );
-            }
-          }
-        }
-      }
+      _hasRetriedStreamRestart = false;
+      _startPositionStream(generation);
+
+      // 5. Truy vấn lấy ngay vị trí hiện tại (Fresh GPS Fix) với fallback nhanh
+      await _fetchImmediatePosition(generation);
     } catch (e) {
       debugPrint('[LocationNotifier] Error initializing GPS: $e');
-      if (!state.hasRealGpsFix) {
+      if (!_isStale(generation) && !state.hasRealGpsFix) {
+        final isPerm = _isPermissionError(e);
         state = state.copyWith(
           isLoading: false,
           hasRealGpsFix: false,
           isOutOfCampus: true,
-          errorMessage: 'Không thể kết nối GPS: $e',
+          isPermissionDeniedForever: isPerm,
+          errorMessage: isPerm
+              ? 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.'
+              : 'Không thể kết nối GPS: $e',
         );
       }
-    } finally {
-      _isInitializing = false;
+    }
+  }
+
+  /// Kiểm tra và xin quyền an toàn trên Mobile Native (iOS / Android / macOS).
+  /// Xử lý tốt trường hợp `PermissionRequestInProgressException` và trường hợp đã cấp quyền trước đó.
+  Future<LocationPermission> _resolveNativePermission() async {
+    LocationPermission permission = LocationPermission.denied;
+    try {
+      permission = await Geolocator.checkPermission();
+    } catch (e) {
+      debugPrint('[LocationNotifier] checkPermission error: $e');
+    }
+
+    // Đã có quyền trước đó -> trả về ngay lập tức, không gọi requestPermission()
+    if (permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always) {
+      return permission;
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.unableToDetermine) {
+      try {
+        permission = await Geolocator.requestPermission();
+      } on PermissionRequestInProgressException {
+        debugPrint(
+            '[LocationNotifier] Permission request already in progress, re-checking...');
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        try {
+          permission = await Geolocator.checkPermission();
+        } catch (e) {
+          debugPrint('[LocationNotifier] Re-check permission error: $e');
+        }
+      } catch (e) {
+        debugPrint('[LocationNotifier] requestPermission error: $e');
+        // Thử check lại quyền hiện tại phòng khi thực tế đã được cấp trước đó
+        try {
+          permission = await Geolocator.checkPermission();
+        } catch (_) {}
+      }
+    }
+
+    return permission;
+  }
+
+  LocationSettings _buildStreamSettings({bool lowAccuracyFallback = false}) {
+    if (kIsWeb) {
+      return LocationSettings(
+        accuracy:
+            lowAccuracyFallback ? LocationAccuracy.low : LocationAccuracy.medium,
+        distanceFilter: 0,
+      );
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy:
+            lowAccuracyFallback ? LocationAccuracy.medium : LocationAccuracy.high,
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 2),
+        forceLocationManager: lowAccuracyFallback,
+      );
+    }
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      return AppleSettings(
+        accuracy:
+            lowAccuracyFallback ? LocationAccuracy.medium : LocationAccuracy.best,
+        activityType: ActivityType.other,
+        distanceFilter: 0,
+        pauseLocationUpdatesAutomatically: false,
+      );
+    }
+    return LocationSettings(
+      accuracy:
+          lowAccuracyFallback ? LocationAccuracy.medium : LocationAccuracy.high,
+      distanceFilter: 0,
+    );
+  }
+
+  void _startPositionStream(int generation, {bool lowAccuracyFallback = false}) {
+    if (_isStale(generation)) return;
+
+    final streamSettings =
+        _buildStreamSettings(lowAccuracyFallback: lowAccuracyFallback);
+
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: streamSettings,
+    ).listen(
+      (pos) {
+        if (_isStale(generation) || state.isSimulatedByAdmin) return;
+        debugPrint(
+            '[LocationNotifier] Realtime GPS Stream: ${pos.latitude}, ${pos.longitude} (acc: ${pos.accuracy.toStringAsFixed(1)}m)');
+        _updatePosition(pos, isRealFix: true);
+      },
+      onError: (Object err) async {
+        debugPrint('[LocationNotifier] GPS Stream error: $err');
+        if (_isStale(generation)) return;
+
+        final errStr = err.toString().toLowerCase();
+
+        // Trên iOS: nếu stream cũ chưa kịp đóng hoàn toàn -> hủy và mở lại 1 lần
+        if (errStr.contains('already listening') && !_hasRetriedStreamRestart) {
+          _hasRetriedStreamRestart = true;
+          await _cancelPositionStream();
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+          if (!_isStale(generation)) {
+            _startPositionStream(generation,
+                lowAccuracyFallback: lowAccuracyFallback);
+          }
+          return;
+        }
+
+        // Quyền bị từ chối thực sự (đặc biệt trên Web)
+        if (_isPermissionError(err)) {
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              !lowAccuracyFallback) {
+            // Android 12+: user chỉ cấp Approximate (Coarse) location -> fallback medium
+            await _cancelPositionStream();
+            if (!_isStale(generation)) {
+              _startPositionStream(generation, lowAccuracyFallback: true);
+            }
+            return;
+          }
+          await _cancelPositionStream();
+          state = state.copyWith(
+            isLoading: false,
+            hasRealGpsFix: false,
+            isOutOfCampus: true,
+            isPermissionDeniedForever: true,
+            errorMessage:
+                'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.',
+          );
+          return;
+        }
+
+        // Trên Android nếu FusedLocationProvider lỗi -> fallback LocationManager
+        if (!kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            !lowAccuracyFallback) {
+          await _cancelPositionStream();
+          if (!_isStale(generation)) {
+            _startPositionStream(generation, lowAccuracyFallback: true);
+          }
+        }
+      },
+      cancelOnError: false,
+    );
+  }
+
+  Future<void> _fetchImmediatePosition(int generation) async {
+    if (_isStale(generation)) return;
+
+    // Bước 1: Thử lấy tọa độ nhanh với độ chính xác phù hợp
+    try {
+      final LocationSettings firstSettings;
+      if (kIsWeb) {
+        firstSettings = const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 10),
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
+        firstSettings = AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 8),
+        );
+      } else {
+        firstSettings = const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
+        );
+      }
+
+      final currentPos =
+          await Geolocator.getCurrentPosition(locationSettings: firstSettings);
+      if (_isStale(generation) || state.isSimulatedByAdmin) return;
+
+      debugPrint(
+          '[LocationNotifier] Fresh GPS Fix: ${currentPos.latitude}, ${currentPos.longitude}');
+      _updatePosition(currentPos, isRealFix: true);
+      return;
+    } catch (e) {
+      debugPrint('[LocationNotifier] Primary getCurrentPosition error: $e');
+      if (_isStale(generation)) return;
+
+      if (_isPermissionError(e)) {
+        // Nếu đã có quyền trên Android nhưng chỉ là Approximate, vẫn thử fallback low ở dưới;
+        // còn trên Web / iOS thì báo chặn quyền ngay.
+        if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+          state = state.copyWith(
+            isLoading: false,
+            hasRealGpsFix: false,
+            isOutOfCampus: true,
+            isPermissionDeniedForever: true,
+            errorMessage:
+                'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.',
+          );
+          return;
+        }
+      }
+    }
+
+    // Nếu stream đã kịp cập nhật trong lúc chờ -> hoàn tất luôn!
+    if (_isStale(generation) || state.hasRealGpsFix) {
+      if (!_isStale(generation) && state.isLoading) {
+        state = state.copyWith(isLoading: false, errorMessage: null);
+      }
+      return;
+    }
+
+    // Bước 2: Fallback sang độ chính xác thấp/trung bình (nhanh hơn trong nhà & trên Android không có Play Services)
+    try {
+      final LocationSettings fallbackSettings;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        fallbackSettings = AndroidSettings(
+          accuracy: LocationAccuracy.low,
+          forceLocationManager: true,
+          timeLimit: const Duration(seconds: 8),
+        );
+      } else {
+        fallbackSettings = const LocationSettings(
+          accuracy: LocationAccuracy.low,
+          timeLimit: Duration(seconds: 8),
+        );
+      }
+
+      final fastPos =
+          await Geolocator.getCurrentPosition(locationSettings: fallbackSettings);
+      if (_isStale(generation) || state.isSimulatedByAdmin) return;
+
+      debugPrint(
+          '[LocationNotifier] Fallback GPS Fix: ${fastPos.latitude}, ${fastPos.longitude}');
+      _updatePosition(fastPos, isRealFix: true);
+    } catch (e2) {
+      debugPrint('[LocationNotifier] Fallback getCurrentPosition error: $e2');
+      if (_isStale(generation)) return;
+
+      if (!state.hasRealGpsFix) {
+        final isPerm = _isPermissionError(e2);
+        state = state.copyWith(
+          isLoading: false,
+          isPermissionDeniedForever: isPerm,
+          errorMessage: isPerm
+              ? 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.'
+              : 'Đang đợi tín hiệu định vị GPS... Vui lòng ra nơi thoáng hoặc bấm "Thử lại".',
+        );
+      } else if (state.isLoading) {
+        state = state.copyWith(isLoading: false, errorMessage: null);
+      }
     }
   }
 
@@ -326,7 +603,8 @@ class LocationNotifier extends StateNotifier<LocationState>
       nearestCampus,
       toleranceMeters: AppConfig.maxOutOfCampusToleranceMeters,
     );
-    final distToBoundary = GeoUtils.distanceToCampusBoundary(latLng, nearestCampus);
+    final distToBoundary =
+        GeoUtils.distanceToCampusBoundary(latLng, nearestCampus);
     final outOfCampus = !isInside;
 
     debugPrint(
@@ -343,6 +621,8 @@ class LocationNotifier extends StateNotifier<LocationState>
       isOutOfCampus: outOfCampus,
       distanceToCampusCenter: distToBoundary,
       isLoading: false,
+      isGpsServiceDisabled: false,
+      isPermissionDeniedForever: false,
       isSimulatedByAdmin: false,
       errorMessage: null,
     );
@@ -350,79 +630,30 @@ class LocationNotifier extends StateNotifier<LocationState>
 
   /// Bắt buộc làm mới vị trí GPS ngay lập tức (khi người dùng bấm nút Định vị hoặc Thử lại)
   Future<void> refreshLocation() async {
+    _isPaused = false;
     state = state.copyWith(
       isSimulatedByAdmin: false,
       isLoading: true,
       errorMessage: null,
     );
-    _isInitializing = false;
-    await _initLocation();
+    await _startOrJoinInit(forceRestart: true);
   }
 
   /// Kích hoạt trực tiếp từ thao tác chạm (User Gesture) của người dùng.
   /// Trên Web (Safari iOS & Chrome Android), việc gọi từ nút bấm là bắt buộc
   /// để trình duyệt không chặn pop-up xin quyền vị trí native.
   Future<bool> requestPermissionAndStart() async {
+    _isPaused = false;
     state = state.copyWith(
+      isSimulatedByAdmin: false,
       isLoading: true,
       errorMessage: null,
-      isSimulatedByAdmin: false,
     );
-    _isInitializing = false;
-
-    try {
-      // 1. Kiểm tra dịch vụ định vị phần cứng (Mobile Native)
-      if (!kIsWeb) {
-        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-        if (!serviceEnabled) {
-          state = state.copyWith(
-            isLoading: false,
-            hasRealGpsFix: false,
-            isGpsServiceDisabled: true,
-            errorMessage: 'Dịch vụ định vị (GPS) trên thiết bị đang tắt.',
-          );
-          await Geolocator.openLocationSettings();
-          return false;
-        }
-      }
-
-      // 2. Yêu cầu cấp quyền vị trí
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.unableToDetermine) {
-        permission = await Geolocator.requestPermission();
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        state = state.copyWith(
-          isLoading: false,
-          hasRealGpsFix: false,
-          isPermissionDeniedForever: true,
-          errorMessage: 'Quyền vị trí bị chặn. Vui lòng cấp quyền trong Cài đặt thiết bị / trình duyệt.',
-        );
-        return false;
-      }
-
-      if (permission == LocationPermission.denied && !kIsWeb) {
-        state = state.copyWith(
-          isLoading: false,
-          hasRealGpsFix: false,
-          errorMessage: 'Bạn chưa cấp quyền vị trí. Vui lòng bấm cho phép để bắt Cò.',
-        );
-        return false;
-      }
-
-      // 3. Khởi tạo và kết nối luồng GPS ngay lập tức
-      await _initLocation();
-      return state.hasRealGpsFix;
-    } catch (e) {
-      debugPrint('[LocationNotifier] requestPermissionAndStart error: $e');
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: 'Lỗi kích hoạt GPS: $e',
-      );
-      return false;
-    }
+    await _startOrJoinInit(
+      forceRestart: true,
+      openSettingsIfBlocked: true,
+    );
+    return state.hasRealGpsFix;
   }
 
   /// Hỗ trợ Admin kiểm thử tính năng tại cơ sở khi ở văn phòng hoặc đang cấu hình
@@ -461,51 +692,28 @@ class LocationNotifier extends StateNotifier<LocationState>
     );
   }
 
-  void _fallbackToMediumStream() {
-    try {
-      _positionSubscription?.cancel();
-      _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          distanceFilter: 1,
-        ),
-      ).listen(
-        (pos) {
-          debugPrint('[LocationNotifier] Fallback Medium GPS Stream: ${pos.latitude}, ${pos.longitude}');
-          _updatePosition(pos, isRealFix: true);
-        },
-        onError: (e) => debugPrint('[LocationNotifier] Fallback stream error: $e'),
-        cancelOnError: false,
-      );
-    } catch (e) {
-      debugPrint('[LocationNotifier] Error creating medium stream: $e');
-    }
-  }
-
-  bool _isPaused = false;
-  bool get isTrackingPaused => _isPaused;
-
   /// Tạm dừng stream GPS để tiết kiệm pin khi rời màn hình bản đồ
   void pauseLocation() {
     if (_isPaused) return;
-    _positionSubscription?.cancel();
-    _positionSubscription = null;
     _isPaused = true;
+    _initGeneration++;
+    _cancelPositionStream();
     debugPrint('[LocationNotifier] GPS stream paused to conserve battery.');
   }
 
   /// Tiếp tục cập nhật vị trí khi quay lại màn hình bản đồ
   void resumeLocation() {
+    final wasPaused = _isPaused;
     _isPaused = false;
     debugPrint('[LocationNotifier] GPS stream resumed/checked.');
-    if (_positionSubscription == null || !state.hasRealGpsFix) {
-      _isInitializing = false;
-      _initLocation();
+    if (wasPaused || _positionSubscription == null || !state.hasRealGpsFix) {
+      _startOrJoinInit();
     }
   }
 
   @override
   void dispose() {
+    _initGeneration++;
     WidgetsBinding.instance.removeObserver(this);
     _serviceStatusSubscription?.cancel();
     _positionSubscription?.cancel();

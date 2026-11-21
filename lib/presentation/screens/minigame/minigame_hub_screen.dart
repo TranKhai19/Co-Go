@@ -4,6 +4,7 @@ import '../../../core/constants/game_colors.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
+import '../../../logic/providers/auth_provider.dart';
 import '../../../logic/providers/location_provider.dart';
 import '../../../logic/providers/nav_provider.dart';
 import '../../../logic/providers/spawn_provider.dart';
@@ -19,11 +20,28 @@ class MinigameHubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final spawnState = ref.watch(spawnProvider);
     final location = ref.watch(locationProvider);
+    final isAdmin = ref.watch(authProvider).profile.isAdmin;
 
-    final spawns = [...spawnState.spawns]..sort((a, b) =>
+    final currentCampus = location.currentCampus;
+    final isCurrentCampusQt = (currentCampus?.id ?? 'quang_trung') == 'quang_trung';
+    final canSeeLocalSpawns =
+        isAdmin || (location.hasRealGpsFix && !location.isOutOfCampus);
+
+    final filtered = isAdmin
+        ? spawnState.spawns.where((s) => s.isActive).toList()
+        : (canSeeLocalSpawns
+            ? spawnState.spawns
+                .where((s) =>
+                    s.isActive &&
+                    s.isVisible &&
+                    (isCurrentCampusQt ? s.lat > 16.07 : s.lat <= 16.07))
+                .toList()
+            : <ActiveSpawn>[]);
+
+    final spawns = [...filtered]..sort((a, b) =>
         (a.distanceToUser ?? double.infinity)
             .compareTo(b.distanceToUser ?? double.infinity));
-    final inRange = spawns.where((s) => s.isWithinRadar).length;
+    final inRange = spawns.where((s) => s.isCatchable).length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Mini game bắt Cò')),
@@ -112,8 +130,8 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   inRange > 0
-                      ? '$inRange Cò có thể bắt (≤2.5m)!'
-                      : 'Đến gần trong 2.5m để bắt Cò',
+                      ? '$inRange Cò có thể bắt (≤2m)!'
+                      : 'Đến gần trong 2m để bắt Cò',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,

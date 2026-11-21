@@ -100,9 +100,11 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen>
       // Ứng dụng xuống background: tạm dừng GPS để tiết kiệm pin
       ref.read(locationProvider.notifier).pauseLocation();
     } else if (state == AppLifecycleState.resumed) {
-      // Ứng dụng quay lại foreground: nếu ở tab Bản đồ hoặc Minigame thì kích hoạt lại GPS
+      // Ứng dụng quay lại foreground: kích hoạt lại GPS nếu ở tab Bản đồ/Minigame
+      // hoặc khi chưa có GPS fix (ví dụ người dùng vừa vào Cài đặt bật quyền rồi quay lại).
       final currentIndex = ref.read(navIndexProvider);
-      if (currentIndex == 1 || currentIndex == 2) {
+      final hasFix = ref.read(locationProvider).hasRealGpsFix;
+      if (currentIndex == 1 || currentIndex == 2 || !hasFix) {
         ref.read(locationProvider.notifier).resumeLocation();
       }
     }

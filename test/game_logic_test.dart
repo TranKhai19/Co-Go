@@ -90,7 +90,7 @@ void main() {
       expect(GeoUtils.isWithinDTUCampus(outside5m), isFalse);
     });
 
-    test('Stealth mechanics: Visibility within 5m, Catch within 2.5m (GPS tolerance)', () {
+    test('Stealth mechanics: Visibility within 5m, Catch within 2.0m', () {
       const userPoint = LatLng(16.04929, 108.16010);
 
       // 1. Point at ~0.44m (Under 1m): Visible & Catchable
@@ -99,13 +99,13 @@ void main() {
       expect(GeoUtils.isWithinCatchRange(userPoint, closePoint), isTrue);
       expect(GeoUtils.isWithinRadarRange(userPoint, closePoint), isTrue);
 
-      // 2. Point at ~2.0m (Within 2.5m catch boundary): Visible & Catchable
-      const withinCatchPoint = LatLng(16.049308, 108.16010); // ~2.0m
+      // 2. Point at ~1.8m (Within 2.0m catch boundary): Visible & Catchable
+      const withinCatchPoint = LatLng(16.049306, 108.16010); // ~1.78m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, withinCatchPoint), isTrue);
       expect(GeoUtils.isWithinCatchRange(userPoint, withinCatchPoint), isTrue);
       expect(GeoUtils.isWithinRadarRange(userPoint, withinCatchPoint), isTrue);
 
-      // 3. Point at ~3.5m (Between 2.5m and 5m): Visible but NOT Catchable
+      // 3. Point at ~3.5m (Between 2.0m and 5m): Visible but NOT Catchable
       const visibleOnlyPoint = LatLng(16.049322, 108.16010); // ~3.5m
       expect(GeoUtils.isWithinVisibilityRange(userPoint, visibleOnlyPoint), isTrue);
       expect(GeoUtils.isWithinCatchRange(userPoint, visibleOnlyPoint), isFalse);
@@ -366,7 +366,7 @@ void main() {
       expect(result.message, contains('Hoàng Minh Thảo'));
     });
 
-    test('CatchRepository blocks catching Cò when outside 5m radius', () async {
+    test('CatchRepository blocks catching Cò when outside 2m catch radius (even if minigameWon)', () async {
       final repo = CatchRepository();
       final spawn = ActiveSpawn(
         id: 'test_spawn_dist',
@@ -377,16 +377,16 @@ void main() {
         expiresAt: DateTime.now().add(const Duration(minutes: 10)),
       );
 
-      // Người chơi cách Cò ~15m (trong cùng cơ sở 120 HMT nhưng ngoài 5m)
+      // Người chơi cách Cò ~3.5m (trong tầm nhìn 5m nhưng ngoài phạm vi bắt 2.0m)
       final result = await repo.catchCo(
         spawn: spawn,
-        userLat: 16.04929 + 0.000135,
+        userLat: 16.049322,
         userLng: 108.16010,
-        minigameWon: false,
+        minigameWon: true,
       );
 
       expect(result.success, isFalse);
-      expect(result.message, contains('5m'));
+      expect(result.message, contains('2m'));
     });
 
     test('Struggle pull force strictly increases with rarity', () {

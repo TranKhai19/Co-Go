@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -5,8 +6,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/game_colors.dart';
+import '../../../core/services/compass/compass_service.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../../data/models/active_spawn.dart';
 import '../../../data/models/co_type.dart';
@@ -22,6 +25,7 @@ import '../support/widgets/admin_feedback_management_sheet.dart';
 import 'widgets/admin_boundary_drawing_bar.dart';
 import 'widgets/admin_live_ops_sheet.dart';
 import 'widgets/admin_spawn_control_sheet.dart';
+import 'engine/map3d_view.dart';
 import 'widgets/broadcast_banner_widget.dart';
 import 'widgets/co_marker_widget.dart';
 import 'widgets/geofence_warning_banner.dart';
@@ -45,9 +49,80 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _isGodMode = true; // Mặc định BẬT Radar Toàn Cảnh cho Admin để thấy toàn bộ Cò ở cả 2 khu vực
   bool _isHeatmapVisible = false;
 
+  // ── Bản đồ 3D ──
+  static const _prefKey3D = 'map_3d_enabled';
+  final Map3DController _map3d = Map3DController();
+  bool _is3D = true; // Mặc định bật 3D
+  bool _followUser = true; // Camera bám theo người chơi + xoay theo la bàn
+  double? _heading; // Hướng điện thoại đã làm mượt (độ)
+  double? _rawHeading;
+  DateTime _lastHeadingUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+  StreamSubscription<double>? _compassSub;
+
+  void _startCompass() {
+    _compassSub?.cancel();
+    _compassSub = compassHeadingStream().listen(_onCompassHeading, onError: (_) {});
+  }
+
+  void _onCompassHeading(double h) {
+    // Làm mượt theo góc (low-pass trên vòng tròn) để camera không rung
+    if (_rawHeading == null) {
+      _rawHeading = h;
+    } else {
+      final diff = ((h - _rawHeading! + 540) % 360) - 180;
+      _rawHeading = (_rawHeading! + diff * 0.25 + 360) % 360;
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastHeadingUpdate) < const Duration(milliseconds: 100)) return;
+    final prev = _heading;
+    final changed = prev == null || (((_rawHeading! - prev + 540) % 360) - 180).abs() >= 2.0;
+    if (changed && mounted) {
+      _lastHeadingUpdate = now;
+      setState(() => _heading = _rawHeading);
+    }
+  }
+
+  Future<void> _load3DPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_prefKey3D);
+      if (saved != null && mounted) setState(() => _is3D = saved);
+    } catch (_) {}
+  }
+
+  Future<void> _toggle3D() async {
+    setState(() {
+      _is3D = !_is3D;
+      _followUser = true;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefKey3D, _is3D);
+    } catch (_) {}
+  }
+
+  Future<void> _enableFollowWithCompass() async {
+    // Safari iOS chỉ cho đọc la bàn sau khi người dùng chạm cho phép
+    final granted = await requestCompassPermission();
+    if (granted) _startCompass();
+    if (mounted) setState(() => _followUser = true);
+  }
+
+  /// Di chuyển camera cho cả 2 engine. Mặc định tắt chế độ bám theo người chơi
+  /// (vì đang nhìn tới một vị trí khác), trừ khi [keepFollow] = true.
+  void _moveCamera(LatLng target, double zoom, {bool keepFollow = false, bool fly = false}) {
+    if (!mounted) return;
+    if (_is3D) {
+      if (!keepFollow && _followUser) setState(() => _followUser = false);
+      _map3d.move(target, zoom, fly: fly);
+    } else {
+      _mapController.move(target, zoom);
+    }
+  }
+
   void _viewCampus(DtuCampus campus) {
     if (!mounted) return;
-    _mapController.move(campus.center, 18.0);
+    _moveCamera(campus.center, 18.0, fly: true);
   }
 
   @override
@@ -71,10 +146,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
         ref.read(locationProvider.notifier).resumeLocation();
       }
     });
+
+    _load3DPreference();
+    _startCompass();
   }
 
   @override
   void dispose() {
+    _compassSub?.cancel();
     _radarPulseController.dispose();
     _mapController.dispose();
     super.dispose();
@@ -244,7 +323,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         onPressed: () {
                           Navigator.pop(ctx);
                           ref.read(locationProvider.notifier).adminSimulateLocation(LatLng(spawn.lat, spawn.lng));
-                          _mapController.move(LatLng(spawn.lat, spawn.lng), 19.0);
+                          _moveCamera(LatLng(spawn.lat, spawn.lng), 19.0);
                         },
                       ),
                     ),
@@ -325,7 +404,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   onTap: () {
                     Navigator.pop(ctx);
                     ref.read(locationProvider.notifier).adminSimulateLocation(point);
-                    _mapController.move(point, 18.5);
+                    _moveCamera(point, 18.5);
                   },
                 ),
               ],
@@ -559,7 +638,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   onTap: () {
                     Navigator.pop(ctx);
                     ref.read(locationProvider.notifier).adminSimulateCampusLocation('120_hoang_minh_thao');
-                    _mapController.move(AppConfig.campusHoangMinhThao, 18.5);
+                    _moveCamera(AppConfig.campusHoangMinhThao, 18.5, keepFollow: true);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Đã dịch chuyển vị trí đến 120 Hoàng Minh Thảo.'),
@@ -576,7 +655,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   onTap: () {
                     Navigator.pop(ctx);
                     ref.read(locationProvider.notifier).adminSimulateCampusLocation('quang_trung');
-                    _mapController.move(AppConfig.campusQuangTrung, 18.5);
+                    _moveCamera(AppConfig.campusQuangTrung, 18.5, keepFollow: true);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Đã dịch chuyển vị trí đến 03 Quang Trung.'),
@@ -800,7 +879,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Cơ chế ẩn: Cò chỉ xuất hiện trong bán kính 5m quanh bạn và có thể bắt khi tiến lại gần trong bán kính 2.5m (bù sai số GPS thực tế).',
+                          'Cơ chế ẩn: Cò chỉ xuất hiện trong bán kính 5m quanh bạn và chỉ có thể bắt khi tiến lại gần trong bán kính 2m.',
                           style: TextStyle(fontSize: 11.5, color: GameColors.textMuted),
                         ),
                       ),
@@ -878,19 +957,32 @@ class _MapScreenState extends ConsumerState<MapScreen>
       return isCurrentCampusQt ? isQt : !isQt;
     }).toList();
 
+    // Quyền xem toàn bộ Cò CHỈ dành riêng cho Admin đang bật God Mode.
+    // Sinh viên (và Admin tắt God Mode) CHỈ nhìn thấy Cò đang hoạt động trong bán kính 5m
+    // khi đã có GPS thực tế và đang đứng trong khuôn viên trường.
+    final isAdminGodMode = isAdmin && _isGodMode;
+    final canSeeLocalSpawns =
+        isAdmin || (locationState.hasRealGpsFix && !locationState.isOutOfCampus);
+    final visibleSpawns = canSeeLocalSpawns
+        ? campusSpawns.where((s) => s.isActive && s.isVisible).toList()
+        : <ActiveSpawn>[];
+    final mapSpawns = isAdminGodMode
+        ? spawnState.spawns.where((s) => s.isActive).toList()
+        : visibleSpawns;
+
     // Danh sách Cò trong khay:
     // - Sinh viên (hoặc Admin tắt God Mode): CHỈ hiển thị các con Cò đã vào bán kính 5m (isVisible)
     // - Admin bật God Mode: Hiển thị các Cò đang hoạt động của cơ sở theo cự ly
-    final nearby = (isAdmin && _isGodMode)
-        ? (campusSpawns.where((s) => s.isActive).toList()
-          ..sort((a, b) => (a.distanceToUser ?? double.infinity)
-              .compareTo(b.distanceToUser ?? double.infinity)))
-        : (campusSpawns.where((s) => s.isVisible).toList()
-          ..sort((a, b) => (a.distanceToUser ?? double.infinity)
-              .compareTo(b.distanceToUser ?? double.infinity)));
+    final nearby = (isAdminGodMode
+            ? campusSpawns.where((s) => s.isActive).toList()
+            : List<ActiveSpawn>.from(visibleSpawns))
+      ..sort((a, b) => (a.distanceToUser ?? double.infinity)
+          .compareTo(b.distanceToUser ?? double.infinity));
 
     // Xác định Cò đang được nhắm tới hoặc Cò gần nhất để điều hướng la bàn dẫn đường
-    final activeSpawns = campusSpawns.where((s) => s.isActive).toList();
+    final activeSpawns = isAdminGodMode
+        ? campusSpawns.where((s) => s.isActive).toList()
+        : visibleSpawns;
     ActiveSpawn? activeTarget;
     if (_targetedSpawnId != null) {
       activeTarget = activeSpawns.where((s) => s.id == _targetedSpawnId).firstOrNull;
@@ -903,7 +995,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final distToTarget = (activeTarget != null && hasFixOrAdmin)
         ? GeoUtils.distanceMeters(userPos, activeTarget.coordinates)
         : double.infinity;
-    final isTargetCatchable = distToTarget <= AppConfig.spawnVisibilityRadiusMeters;
+    final isTargetCatchable = distToTarget <= AppConfig.maxCatchDistanceMeters;
 
     // Tự động căn chỉnh camera theo GPS thực tế của điện thoại khi có tín hiệu fix đầu tiên hoặc vị trí thay đổi
     ref.listen<LocationState>(locationProvider, (previous, next) {
@@ -911,7 +1003,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
         if (previous == null ||
             !previous.hasRealGpsFix ||
             previous.currentPosition != next.currentPosition) {
-          _mapController.move(next.currentPosition, _mapController.camera.zoom);
+          // 3D: Map3DView tự bám theo khi _followUser = true. 2D: dời camera như cũ.
+          if (!_is3D) {
+            _mapController.move(next.currentPosition, _mapController.camera.zoom);
+          }
         }
       }
       if (next.hasRealGpsFix || isAdmin) {
@@ -926,7 +1021,60 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return Scaffold(
       body: Stack(
         children: [
-          // 1. FlutterMap: Tự do bám theo GPS thực tế của người dùng ở bất cứ đâu (Không lock bounds)
+          // 1a. Bản đồ 3D (MapLibre GL + OpenFreeMap): tòa nhà 3D, camera nghiêng, xoay theo la bàn
+          if (_is3D)
+            Map3DView(
+              controller: _map3d,
+              initialCenter: userPos,
+              initialZoom: 18.0,
+              userPos: userPos,
+              showUser: locationState.hasRealGpsFix || isAdmin,
+              showRadar: locationState.hasRealGpsFix,
+              heading: _heading,
+              followUser: _followUser,
+              godMode: isAdminGodMode,
+              spawns: mapSpawns,
+              campuses: AppConfig.campuses.map((campus) {
+                final dynamicPoly = boundaryState.campusBoundaries[campus.id] ?? campus.polygon;
+                final isEditingThis =
+                    boundaryState.isDrawingMode && boundaryState.activeCampusId == campus.id;
+                return Map3DCampusShape(
+                  id: campus.id,
+                  editing: isEditingThis,
+                  points: isEditingThis && boundaryState.editingPoints.isNotEmpty
+                      ? boundaryState.editingPoints
+                      : dynamicPoly,
+                );
+              }).toList(),
+              editingVertices:
+                  boundaryState.isDrawingMode ? boundaryState.editingPoints : const [],
+              heatmapPoints: (isAdmin && _isHeatmapVisible)
+                  ? presence.onlinePlayers
+                      .where((p) => isCurrentCampusQt ? p.lat > 16.07 : p.lat < 16.07)
+                      .map((p) => LatLng(p.lat, p.lng))
+                      .toList()
+                  : const [],
+              routeLine: (hasFixOrAdmin &&
+                      activeTarget != null &&
+                      (isAdmin || distToTarget <= 60.0))
+                  ? [userPos, activeTarget.coordinates]
+                  : null,
+              routeCatchable: isTargetCatchable,
+              onMapTap: (point) {
+                if (ref.read(boundaryProvider).isDrawingMode) {
+                  ref.read(boundaryProvider.notifier).addPoint(point);
+                } else if (isAdmin && _isGodMode) {
+                  _showGodModeMapTapMenu(point);
+                }
+              },
+              onSpawnTap: _onCoMarkerTapped,
+              onVertexTap: (i) => ref.read(boundaryProvider.notifier).removePoint(i),
+              onUserGesture: () {
+                if (_followUser) setState(() => _followUser = false);
+              },
+            )
+          else
+          // 1b. FlutterMap 2D: Tự do bám theo GPS thực tế của người dùng ở bất cứ đâu (Không lock bounds)
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -1083,9 +1231,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   // Cò Active Spawns Markers:
                   // - Admin ở chế độ Radar Toàn Cảnh (God Mode): Hiển thị TOÀN BỘ CÒ Ở CẢ 2 KHU VỰC (03 Quang Trung VÀ 120 Hoàng Minh Thảo)!
                   // - Sinh viên (hoặc Admin chuyển sang góc nhìn sinh viên 5m): CHỈ hiển thị Cò cơ sở hiện tại trong bán kính 5m (isVisible)
-                  ...((isAdmin && _isGodMode)
-                          ? spawnState.spawns.where((s) => s.isActive).toList()
-                          : campusSpawns.where((s) => s.isVisible).toList())
+                  ...mapSpawns
                       .map((spawn) {
                         return Marker(
                           point: spawn.coordinates,
@@ -1093,7 +1239,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           height: 76,
                           child: CoMarkerWidget(
                             spawn: spawn,
-                            isGodMode: isAdmin && _isGodMode,
+                            isGodMode: isAdminGodMode,
                             onTap: () => _onCoMarkerTapped(spawn),
                           ),
                         );
@@ -1463,6 +1609,36 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                         const SizedBox(height: 10),
                       ],
+                      // Chuyển đổi bản đồ 2D ↔ 3D
+                      CircleIconButton(
+                        icon: _is3D ? Icons.map_rounded : Icons.view_in_ar_rounded,
+                        color: Colors.teal.shade600,
+                        tooltip: _is3D ? 'Chuyển sang bản đồ 2D' : 'Chuyển sang bản đồ 3D',
+                        onTap: _toggle3D,
+                      ),
+                      const SizedBox(height: 10),
+                      // La bàn: bật = camera xoay theo hướng điện thoại; bấm lần nữa = quay về hướng Bắc
+                      if (_is3D) ...[
+                        CircleIconButton(
+                          icon: _followUser && _heading != null
+                              ? Icons.explore_rounded
+                              : Icons.explore_outlined,
+                          color: _followUser ? GameColors.info : GameColors.textMuted,
+                          tooltip: _followUser
+                              ? 'Đang xoay theo hướng điện thoại (bấm để về hướng Bắc)'
+                              : 'Xoay bản đồ theo hướng điện thoại',
+                          onTap: () {
+                            if (_followUser) {
+                              setState(() => _followUser = false);
+                              _map3d.resetNorth();
+                            } else {
+                              _moveCamera(userPos, _map3d.zoom, keepFollow: true);
+                              _enableFollowWithCompass();
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       CircleIconButton(
                         icon: locationState.isLoading
                             ? Icons.sync_rounded
@@ -1473,7 +1649,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         tooltip: 'Định vị của bạn',
                         onTap: () {
                           ref.read(locationProvider.notifier).refreshLocation();
-                          _mapController.move(userPos, 18.0);
+                          _moveCamera(userPos, 18.0, keepFollow: true);
+                          if (_is3D) _enableFollowWithCompass();
                         },
                       ),
                     ],
@@ -1636,7 +1813,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       return GestureDetector(
                         onTap: () {
                           setState(() => _targetedSpawnId = s.id);
-                          _mapController.move(s.coordinates, 18.5);
+                          _moveCamera(s.coordinates, 18.5);
                           if (s.isVisible) _onCoMarkerTapped(s);
                         },
                         child: AnimatedContainer(
@@ -1740,7 +1917,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
       child: GestureDetector(
         onTap: () {
-          _mapController.move(target.coordinates, 18.5);
+          _moveCamera(target.coordinates, 18.5);
           if (isCatchable) {
             _onCoMarkerTapped(target);
           }

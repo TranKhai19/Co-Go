@@ -80,11 +80,11 @@ class CatchRepository {
       );
     }
 
-    // 3. Kiểm tra cự ly bắt: Phải trong bán kính phát hiện 5m
-    if (distance > AppConfig.spawnVisibilityRadiusMeters && !minigameWon) {
+    // 3. Kiểm tra cự ly bắt nghiêm ngặt: Phải trong phạm vi bắt (≤ 2.0m)
+    if (distance > AppConfig.maxCatchDistanceMeters) {
       return CatchResult(
         success: false,
-        message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi 5m (hiện cách ${distance.toStringAsFixed(1)}m).',
+        message: 'Quá xa! Bạn chỉ được bắt Cò trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(0)}m (hiện cách ${distance.toStringAsFixed(1)}m).',
       );
     }
 

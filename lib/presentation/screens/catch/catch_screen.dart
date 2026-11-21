@@ -544,14 +544,14 @@ class _CatchScreenState extends ConsumerState<CatchScreen>
       return;
     }
 
-    // Kiểm tra bán kính 5m nghiêm ngặt
+    // Kiểm tra phạm vi bắt nghiêm ngặt (≤ 2.0m)
     final distance = GeoUtils.distanceMeters(location.currentPosition, widget.spawn.coordinates);
-    if (distance > AppConfig.spawnVisibilityRadiusMeters) {
+    if (distance > AppConfig.maxCatchDistanceMeters) {
       _showFeedbackDialog(
         success: false,
         fled: true,
-        title: 'Ngoài Bán Kính 5m!',
-        message: 'Mục tiêu ở cách bạn ${GeoUtils.formatDistance(distance)}. Hãy lại gần trong bán kính 5m để bắt Cò.',
+        title: 'Ngoài Phạm Vi Bắt!',
+        message: 'Mục tiêu ở cách bạn ${GeoUtils.formatDistance(distance)}. Hãy lại gần trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(0)}m để bắt Cò.',
       );
       return;
     }

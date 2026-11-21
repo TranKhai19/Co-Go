@@ -126,7 +126,7 @@ class AppConfig {
   // Geofence & Gameplay rules (in meters)
   static const double allowedCampusRadiusMeters = 80.0;
   static const double spawnVisibilityRadiusMeters = 5.0; // Cò chỉ xuất hiện trong bán kính 5m xung quanh người dùng
-  static const double maxCatchDistanceMeters = 2.5; // Bán kính bắt nới lên 2.5m để bù trừ sai số GPS thực tế ngoài trời
+  static const double maxCatchDistanceMeters = 2.0; // Phạm vi bắt nghiêm ngặt trong bán kính 2.0m (1.5-2m)
   static const double pulseRadarRadiusMeters = 5.0; // Bán kính radar quét xuất hiện 5m xung quanh người dùng
 
   // Giới hạn bắt & EXP hàng ngày (Theo Balancing Sheet)
@@ -154,6 +154,16 @@ class AppConfig {
   // 2. Esri World Street Map (No API Key)
   static const String esriTileUrlTemplate =
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+  // ── BẢN ĐỒ 3D (MapLibre GL + OpenFreeMap) ────────────────────────────────
+  // Vector tiles miễn phí, KHÔNG cần API key, có sẵn lớp tòa nhà 3D ("building-3d").
+  // Có thể đổi style qua --dart-define=MAP3D_STYLE_URL=... (ví dụ style Mapbox/MapTiler sau này).
+  static const String map3DStyleUrl = String.fromEnvironment(
+    'MAP3D_STYLE_URL',
+    defaultValue: 'https://tiles.openfreemap.org/styles/liberty',
+  );
+  static const double map3DPitch = 55.0; // Góc nghiêng camera 3D (độ)
+  static const double geofenceWallHeightMeters = 4.0; // Chiều cao tường kính ranh giới khuôn viên
 
   // Active default tile provider
   static const String mapTileUrlTemplate = googleMapsTileUrlTemplate;

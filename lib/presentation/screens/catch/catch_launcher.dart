@@ -77,14 +77,14 @@ void tryOpenCatch(BuildContext context, WidgetRef ref, ActiveSpawn spawn) {
     return;
   }
 
-  // 6. KIỂM TRA BÁN KÍNH 5M NGHIÊM NGẶT:
-  // Cò chỉ được bắt khi người chơi ở trong bán kính 5m (tầm radar phát hiện)
+  // 6. KIỂM TRA PHẠM VI BẮT NGHIÊM NGẶT (≤ 2.0m):
+  // Cò hiển thị trong bán kính 5m nhưng CHỈ được phép bắt khi tiến lại gần trong phạm vi bắt (≤ 2.0m)
   final distance = GeoUtils.distanceMeters(location.currentPosition, spawn.coordinates);
-  if (distance > AppConfig.spawnVisibilityRadiusMeters) {
+  if (distance > AppConfig.maxCatchDistanceMeters) {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          'Mục tiêu ở cách ${GeoUtils.formatDistance(distance)}. Cò chỉ xuất hiện và cho phép bắt trong bán kính 5m! Hãy tiến lại gần hơn.',
+          'Mục tiêu ở cách ${GeoUtils.formatDistance(distance)}. Hãy tiến lại gần trong phạm vi ${AppConfig.maxCatchDistanceMeters.toStringAsFixed(0)}m để bắt Cò!',
         ),
         backgroundColor: GameColors.warningRed,
       ),
