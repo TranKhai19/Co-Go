@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "skills": {
+    "maplibre-cartography": {
+      "source": "maplibre/maplibre-agent-skills",
+      "commit": "640aa45dd48ab4435ae67cedc796b23aabd27da2",
+      "sourceType": "github",
+      "skillPath": "skills/maplibre-cartography/SKILL.md",
+      "computedHash": "37eceacce32b65f018761c8198b41e799eebfa87194cd2857d10a6dc4f90c443"
+    },
+    "maplibre-source-wiring": {
+      "source": "maplibre/maplibre-agent-skills",
+      "commit": "640aa45dd48ab4435ae67cedc796b23aabd27da2",
+      "sourceType": "github",
+      "skillPath": "skills/maplibre-source-wiring/SKILL.md",
+      "computedHash": "413d40e1da76acc80951916409d28ac536ab55c9284539a72e1d630994621b37"
+    },
+    "maplibre-terrain-rendering": {
+      "source": "maplibre/maplibre-agent-skills",
+      "commit": "640aa45dd48ab4435ae67cedc796b23aabd27da2",
+      "sourceType": "github",
+      "skillPath": "skills/maplibre-terrain-rendering/SKILL.md",
+      "computedHash": "333ad6b4fc9e1d2352b9fe8e4866cdaf0f70a67bc06aab7bd507ce655543ce96"
+    }
+  }
+}
