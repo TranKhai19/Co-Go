@@ -1,0 +1,95 @@
+import 'package:latlong2/latlong.dart';
+
+import 'co_type.dart';
+
+class ActiveSpawn {
+  final String id;
+  final String coTypeId;
+  final double lat;
+  final double lng;
+  final bool isActive;
+  final DateTime expiresAt;
+  final CoType? coType;
+  final double? distanceToUser;
+
+  const ActiveSpawn({
+    required this.id,
+    required this.coTypeId,
+    required this.lat,
+    required this.lng,
+    required this.isActive,
+    required this.expiresAt,
+    this.coType,
+    this.distanceToUser,
+  });
+
+  LatLng get coordinates => LatLng(lat, lng);
+
+  bool get isWithinRadar => (distanceToUser ?? double.infinity) <= 25.0;
+
+  factory ActiveSpawn.fromJson(Map<String, dynamic> json) {
+    double parsedLat = 16.06015;
+    double parsedLng = 108.15180;
+
+    if (json['lat'] != null && json['lng'] != null) {
+      parsedLat = (json['lat'] as num).toDouble();
+      parsedLng = (json['lng'] as num).toDouble();
+    } else if (json['geom'] is Map && json['geom']['coordinates'] is List) {
+      final coords = json['geom']['coordinates'] as List;
+      if (coords.length >= 2) {
+        parsedLng = (coords[0] as num).toDouble();
+        parsedLat = (coords[1] as num).toDouble();
+      }
+    }
+
+    CoType? parsedCoType;
+    if (json['co_name'] != null || json['title_vi'] != null) {
+      parsedCoType = CoType(
+        id: json['co_type_id'] as String? ?? 'unknown',
+        name: json['co_name'] as String? ?? 'Cò DTU',
+        titleVi: json['title_vi'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        rarity: json['rarity'] as String? ?? 'common',
+        baseCatchRate: (json['base_catch_rate'] as num?)?.toDouble() ?? 0.5,
+        moveSpeed: (json['move_speed'] as num?)?.toDouble() ?? 1.0,
+      );
+    } else if (json['co_types'] is Map<String, dynamic>) {
+      parsedCoType = CoType.fromJson(json['co_types'] as Map<String, dynamic>);
+    }
+
+    return ActiveSpawn(
+      id: json['id'] as String,
+      coTypeId: json['co_type_id'] as String,
+      lat: parsedLat,
+      lng: parsedLng,
+      isActive: json['is_active'] as bool? ?? true,
+      expiresAt: json['expires_at'] != null
+          ? DateTime.tryParse(json['expires_at'] as String) ??
+                DateTime.now().add(const Duration(hours: 2))
+          : DateTime.now().add(const Duration(hours: 2)),
+      coType: parsedCoType,
+    );
+  }
+
+  ActiveSpawn copyWith({
+    String? id,
+    String? coTypeId,
+    double? lat,
+    double? lng,
+    bool? isActive,
+    DateTime? expiresAt,
+    CoType? coType,
+    double? distanceToUser,
+  }) {
+    return ActiveSpawn(
+      id: id ?? this.id,
+      coTypeId: coTypeId ?? this.coTypeId,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      isActive: isActive ?? this.isActive,
+      expiresAt: expiresAt ?? this.expiresAt,
+      coType: coType ?? this.coType,
+      distanceToUser: distanceToUser ?? this.distanceToUser,
+    );
+  }
+}
